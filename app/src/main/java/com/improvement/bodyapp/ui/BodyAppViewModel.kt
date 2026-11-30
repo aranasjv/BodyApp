@@ -23,26 +23,43 @@ import com.improvement.bodyapp.data.local.WorkoutSessionEntity
 import com.improvement.bodyapp.domain.ActiveExerciseUi
 import com.improvement.bodyapp.domain.ActiveSetUi
 import com.improvement.bodyapp.domain.ActiveWorkoutState
+import com.improvement.bodyapp.domain.AdaptiveCalorieRecommendation
 import com.improvement.bodyapp.domain.AnalysisSource
+import com.improvement.bodyapp.domain.BodyMeasurementEntry
 import com.improvement.bodyapp.domain.CalendarUtils
+import com.improvement.bodyapp.domain.DailyActivityRecord
 import com.improvement.bodyapp.domain.DailyNutritionTotals
 import com.improvement.bodyapp.domain.DailyTargetEvaluator
 import com.improvement.bodyapp.domain.DailyTargetStatus
 import com.improvement.bodyapp.domain.DayCalendarBadge
+import com.improvement.bodyapp.domain.ExerciseEffort
+import com.improvement.bodyapp.domain.FitnessGoal
 import com.improvement.bodyapp.domain.FoodAnalysisResult
 import com.improvement.bodyapp.domain.FoodScanUiState
 import com.improvement.bodyapp.domain.MealType
+import com.improvement.bodyapp.domain.MuscleVolumeSummary
 import com.improvement.bodyapp.domain.NutritionTargetCalculator
+import com.improvement.bodyapp.domain.PhysiqueCalculators
+import com.improvement.bodyapp.domain.PhysiqueNudgeSettings
+import com.improvement.bodyapp.domain.ProgressPhotoEntry
+import com.improvement.bodyapp.domain.ProgressPhotoPose
+import com.improvement.bodyapp.domain.ProteinPacingSummary
 import com.improvement.bodyapp.domain.RecommendedTargets
+import com.improvement.bodyapp.domain.RecoveryCheckIn
+import com.improvement.bodyapp.domain.SavedProfileSlot
+import com.improvement.bodyapp.domain.Sex
 import com.improvement.bodyapp.domain.SplitType
 import com.improvement.bodyapp.domain.StepCalorieCalculator
 import com.improvement.bodyapp.domain.ThemeMode
 import com.improvement.bodyapp.domain.UnitSystem
+import com.improvement.bodyapp.domain.WeeklyActivitySummary
+import com.improvement.bodyapp.domain.WeightTrendSummary
 import com.improvement.bodyapp.domain.WorkoutCalculator
 import com.improvement.bodyapp.domain.WorkoutCoachInsight
 import com.improvement.bodyapp.domain.WorkoutDayWithExercises
 import com.improvement.bodyapp.domain.WorkoutPlanWithDays
 import com.improvement.bodyapp.domain.WorkoutSessionWithSets
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,9 +69,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalTime
 import java.time.YearMonth
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -105,9 +124,31 @@ data class BodyAppUiState(
     val stepGoal: Int = StepCalorieCalculator.DEFAULT_STEP_GOAL,
     val todayStepCalories: Int = 0,
     val todayStepDistanceKm: Double = 0.0,
+    val todayWorkoutCalories: Int = 0,
+    val todayTotalActiveBurn: Int = 0,
+    val activityHistory14Days: List<DailyActivityRecord> = emptyList(),
+    val weeklyActivitySummary: WeeklyActivitySummary = StepCalorieCalculator.summarizeWeek(emptyList()),
     val coachInsight: WorkoutCoachInsight? = null,
     val isLoadingCoach: Boolean = false,
     val recentSessions: List<WorkoutSessionWithSets> = emptyList(),
+    val weightTrend: WeightTrendSummary = PhysiqueCalculators.computeWeightTrend(emptyList(), 75.0),
+    val measurements: List<BodyMeasurementEntry> = emptyList(),
+    val estimatedBodyFatPct: Double? = null,
+    val progressPhotos: List<ProgressPhotoEntry> = emptyList(),
+    val weeklyMuscleVolume: List<MuscleVolumeSummary> = emptyList(),
+    val adaptiveCalorieCheckIn: AdaptiveCalorieRecommendation = PhysiqueCalculators.computeAdaptiveCalories(
+        goal = FitnessGoal.LOSE_FAT,
+        currentCalories = 2200,
+        activity7Days = emptyList(),
+        weightTrend = PhysiqueCalculators.computeWeightTrend(emptyList(), 75.0)
+    ),
+    val proteinPacing: ProteinPacingSummary = PhysiqueCalculators.computeProteinPacing(emptyList(), 150),
+    val yesterdaysMeals: List<MealLogEntity> = emptyList(),
+    val todayRecovery: RecoveryCheckIn? = null,
+    val nudgeSettings: PhysiqueNudgeSettings = PhysiqueNudgeSettings(),
+    val activeProfileSlotId: String = "primary",
+    val savedProfiles: List<SavedProfileSlot> = emptyList(),
+    val activeNudgeMessage: String? = null,
     val snackbarMessage: String? = null
 )
 
@@ -145,6 +186,15 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
     private val isLoadingCoachFlow = MutableStateFlow(false)
 
     private var restTimerJob: Job? = null
+
+    private data class PhysiqueSnapshot(
+        val measurements: List<BodyMeasurementEntry>,
+        val progressPhotos: List<ProgressPhotoEntry>,
+        val recoveryByDay: Map<Long, RecoveryCheckIn>,
+        val nudgeSettings: PhysiqueNudgeSettings,
+        val activeProfileSlotId: String,
+        val savedProfiles: List<SavedProfileSlot>
+    )
 
     private data class ExtrasSnapshot(
         val dailyStepsByDay: Map<Long, Int>,
@@ -243,8 +293,32 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
-    val uiState: StateFlow<BodyAppUiState> = combine(dbSnapshotFlow, navAndPrefsFlow, extrasFlow) { db, nav, extras ->
-        buildUiState(db, nav, extras)
+    private val physiqueFlow = combine(
+        repository.measurements,
+        repository.progressPhotos,
+        repository.recoveryByDay,
+        repository.nudgeSettings,
+        repository.activeProfileSlotId,
+        repository.savedProfiles
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        PhysiqueSnapshot(
+            measurements = values[0] as List<BodyMeasurementEntry>,
+            progressPhotos = values[1] as List<ProgressPhotoEntry>,
+            recoveryByDay = values[2] as Map<Long, RecoveryCheckIn>,
+            nudgeSettings = values[3] as PhysiqueNudgeSettings,
+            activeProfileSlotId = values[4] as String,
+            savedProfiles = values[5] as List<SavedProfileSlot>
+        )
+    }
+
+    val uiState: StateFlow<BodyAppUiState> = combine(
+        dbSnapshotFlow,
+        navAndPrefsFlow,
+        extrasFlow,
+        physiqueFlow
+    ) { db, nav, extras, physique ->
+        buildUiState(db, nav, extras, physique)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -260,7 +334,8 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
     private fun buildUiState(
         db: DbSnapshot,
         nav: NavigationAndPrefsSnapshot,
-        extras: ExtrasSnapshot
+        extras: ExtrasSnapshot,
+        physique: PhysiqueSnapshot
     ): BodyAppUiState {
         val today = CalendarUtils.todayEpochDay()
         if (today != nav.todayEpochDay) {
@@ -354,22 +429,107 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
         val foodDateStatus = statusesByDay[nav.foodDateEpochDay]
             ?: evaluateDay(nav.foodDateEpochDay)
 
-        val todaySteps = extras.dailyStepsByDay[today] ?: 0
-        val stepSummary = StepCalorieCalculator.calculate(
-            steps = todaySteps,
-            weightKg = profile.currentWeightKg,
-            heightCm = profile.heightCm,
-            goalSteps = extras.stepGoal
-        )
+        val history14Days = ((today - 13L)..today).map { day ->
+            val daySteps = extras.dailyStepsByDay[day] ?: 0
+            val dayStepSum = StepCalorieCalculator.calculate(
+                steps = daySteps,
+                weightKg = profile.currentWeightKg,
+                heightCm = profile.heightCm,
+                goalSteps = extras.stepGoal
+            )
+            val daySessions = sessionsByDay[day].orEmpty()
+            val workoutMinutes = daySessions.sumOf { rel ->
+                ((rel.session.completedAtMillis - rel.session.startedAtMillis) / 60_000L)
+                    .toInt()
+                    .coerceAtLeast(1)
+            }
+            val workoutCompletedSets = daySessions.sumOf { rel ->
+                rel.sets.count { it.isCompleted }.coerceAtLeast(rel.sets.size)
+            }
+            val workoutCalories = if (daySessions.isEmpty()) {
+                0
+            } else {
+                StepCalorieCalculator.estimateWorkoutCalories(
+                    durationMinutes = workoutMinutes,
+                    completedSets = workoutCompletedSets,
+                    weightKg = profile.currentWeightKg
+                )
+            }
+            val dayCaloriesEaten = mealsByDay[day].orEmpty().sumOf { it.calories }
+            DailyActivityRecord(
+                epochDay = day,
+                steps = dayStepSum.steps,
+                goalSteps = dayStepSum.goalSteps,
+                distanceKm = dayStepSum.distanceKm,
+                walkingCalories = dayStepSum.caloriesBurned,
+                workoutCalories = workoutCalories,
+                workoutMinutes = workoutMinutes,
+                workoutCount = daySessions.size,
+                caloriesEaten = dayCaloriesEaten,
+                estimatedBmr = recommended.bmr
+            )
+        }
+        val todayRecord = history14Days.last()
+        val weeklySummary = StepCalorieCalculator.summarizeWeek(history14Days.takeLast(7))
+
         val resolvedCoach = extras.coachInsight ?: WorkoutCoachParser.buildLocalCoachInsight(
             sessions = db.sessions,
             todaysScheduledDay = todaysScheduledDay,
             activePlan = activePlan,
-            todaySteps = stepSummary.steps,
-            stepCalories = stepSummary.caloriesBurned,
+            todaySteps = todayRecord.steps,
+            stepCalories = todayRecord.walkingCalories,
             unitSystem = unitSystem
         )
         val recentSessions = db.sessions.sortedByDescending { it.session.completedAtMillis }.take(5)
+
+        val weightTrend = PhysiqueCalculators.computeWeightTrend(
+            logs = db.weightLogs,
+            fallbackWeightKg = profile.currentWeightKg
+        )
+        val latestMeasurement = physique.measurements.maxByOrNull { it.dateEpochDay }
+        val sexEnum = runCatching { Sex.valueOf(profile.sex) }.getOrDefault(Sex.MALE)
+        val estimatedBodyFatPct = latestMeasurement?.let { m ->
+            PhysiqueCalculators.estimateBodyFatPercent(
+                sex = sexEnum,
+                heightCm = profile.heightCm,
+                waistCm = m.waistCm,
+                neckCm = m.neckCm,
+                hipsCm = m.hipsCm
+            )
+        }
+        val weeklyMuscleVolume = PhysiqueCalculators.computeWeeklyMuscleVolume(
+            sessions = db.sessions,
+            plans = db.plans,
+            todayEpochDay = today
+        )
+        val fitnessGoalEnum = runCatching { FitnessGoal.valueOf(profile.fitnessGoal) }
+            .getOrDefault(FitnessGoal.LOSE_FAT)
+        val adaptiveCalorieCheckIn = PhysiqueCalculators.computeAdaptiveCalories(
+            goal = fitnessGoalEnum,
+            currentCalories = effectiveCalories,
+            activity7Days = history14Days.takeLast(7),
+            weightTrend = weightTrend
+        )
+        val foodDateMealsList = mealsByDay[nav.foodDateEpochDay].orEmpty()
+        val proteinPacing = PhysiqueCalculators.computeProteinPacing(
+            meals = foodDateMealsList,
+            targetProteinG = effectiveProteinG
+        )
+        val yesterdaysMeals = mealsByDay[nav.foodDateEpochDay - 1L].orEmpty()
+        val todayRecovery = physique.recoveryByDay[today]
+        val todayHydrationMl = hydrationByDay[today]?.amountMl ?: 0
+        val currentHour = LocalTime.now().hour
+        val proteinRemainingG = (effectiveProteinG - todayStatus.totals.proteinG).roundToInt()
+        val stepsRemaining = (todayRecord.goalSteps - todayRecord.steps).coerceAtLeast(0)
+        val activeNudgeMessage = when {
+            physique.nudgeSettings.dinnerProteinAlert && currentHour >= 17 && proteinRemainingG >= 30 ->
+                "${proteinRemainingG}g protein left to hit today's muscle target"
+            physique.nudgeSettings.eveningStepNudge && currentHour >= 18 && stepsRemaining > 0 ->
+                "${String.format(Locale.getDefault(), "%,d", stepsRemaining)} steps left to hit your daily goal"
+            physique.nudgeSettings.hydrationPaceCheck && currentHour >= 13 && todayHydrationMl < (effectiveWaterMl / 2) ->
+                "Hydration is under 50% — grab a glass of water"
+            else -> null
+        }
 
         return BodyAppUiState(
             todayEpochDay = today,
@@ -386,7 +546,7 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
             currentNutritionStreak = currentNutritionStreak,
             bestNutritionStreak = bestNutritionStreak,
             currentWorkoutStreak = currentWorkoutStreak,
-            todayHydrationMl = hydrationByDay[today]?.amountMl ?: 0,
+            todayHydrationMl = todayHydrationMl,
             todayWorkouts = sessionsByDay[today].orEmpty(),
             todayMeals = mealsByDay[today].orEmpty(),
             plans = db.plans,
@@ -403,7 +563,7 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
             selectedDateMeals = mealsByDay[nav.calendarDateEpochDay].orEmpty(),
             selectedDateStatus = selectedDateStatus,
             selectedFoodDateEpochDay = nav.foodDateEpochDay,
-            foodDateMeals = mealsByDay[nav.foodDateEpochDay].orEmpty(),
+            foodDateMeals = foodDateMealsList,
             foodDateStatus = foodDateStatus,
             favoriteMeals = db.favoriteMeals,
             foodScanState = nav.foodScanState,
@@ -414,13 +574,30 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
             deepseekModel = nav.deepseekModel,
             apiKeyTestMessage = nav.apiKeyTestMessage,
             isTestingApiKey = nav.isTestingApiKey,
-            todaySteps = stepSummary.steps,
-            stepGoal = stepSummary.goalSteps,
-            todayStepCalories = stepSummary.caloriesBurned,
-            todayStepDistanceKm = stepSummary.distanceKm,
+            todaySteps = todayRecord.steps,
+            stepGoal = todayRecord.goalSteps,
+            todayStepCalories = todayRecord.walkingCalories,
+            todayStepDistanceKm = todayRecord.distanceKm,
+            todayWorkoutCalories = todayRecord.workoutCalories,
+            todayTotalActiveBurn = todayRecord.totalActiveBurn,
+            activityHistory14Days = history14Days,
+            weeklyActivitySummary = weeklySummary,
             coachInsight = resolvedCoach,
             isLoadingCoach = extras.isLoadingCoach,
             recentSessions = recentSessions,
+            weightTrend = weightTrend,
+            measurements = physique.measurements,
+            estimatedBodyFatPct = estimatedBodyFatPct,
+            progressPhotos = physique.progressPhotos,
+            weeklyMuscleVolume = weeklyMuscleVolume,
+            adaptiveCalorieCheckIn = adaptiveCalorieCheckIn,
+            proteinPacing = proteinPacing,
+            yesterdaysMeals = yesterdaysMeals,
+            todayRecovery = todayRecovery,
+            nudgeSettings = physique.nudgeSettings,
+            activeProfileSlotId = physique.activeProfileSlotId,
+            savedProfiles = physique.savedProfiles,
+            activeNudgeMessage = activeNudgeMessage,
             snackbarMessage = nav.snackbarMessage
         )
     }
@@ -653,6 +830,18 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
         activeWorkoutState.update { it?.copy(notes = notes) }
     }
 
+    fun setActiveExerciseEffort(exerciseIndex: Int, effort: ExerciseEffort) {
+        activeWorkoutState.update { current ->
+            if (current == null) return@update null
+            val ex = current.exercises.getOrNull(exerciseIndex) ?: return@update current
+            val nextEffort = if (ex.effort == effort) null else effort
+            val updated = current.exercises.toMutableList().apply {
+                this[exerciseIndex] = ex.copy(effort = nextEffort)
+            }
+            current.copy(exercises = updated)
+        }
+    }
+
     fun startRestTimer(seconds: Int) {
         val safeSeconds = seconds.coerceAtLeast(1)
         restTimerJob?.cancel()
@@ -727,6 +916,13 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
 
             val totalVolumeKg = WorkoutCalculator.calculateTotalVolumeKg(completedSets)
             val prCount = completedSets.count { it.isPr }
+            val effortSummary = current.exercises
+                .filter { it.effort != null }
+                .joinToString(", ") { "${it.exerciseName} (${it.effort!!.label})" }
+            val mergedNotes = listOfNotNull(
+                current.notes.trim().takeIf { it.isNotEmpty() },
+                effortSummary.takeIf { it.isNotEmpty() }?.let { "Effort: $it" }
+            ).joinToString(" | ")
             val session = WorkoutSessionEntity(
                 dateEpochDay = current.targetDateEpochDay,
                 workoutDayId = current.workoutDayId,
@@ -735,7 +931,7 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
                 completedAtMillis = System.currentTimeMillis(),
                 totalVolumeKg = totalVolumeKg,
                 prCount = prCount,
-                notes = current.notes.trim()
+                notes = mergedNotes
             )
             repository.saveWorkoutSession(session, completedSets)
             coachInsightFlow.value = null
@@ -867,8 +1063,8 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
                 fatG = meal.fatG,
                 items = decodedItems,
                 confidenceNote = when (source) {
-                    AnalysisSource.DEEPSEEK -> "Analyzed with DeepSeek Vision AI"
-                    AnalysisSource.GEMINI -> "Analyzed with Gemini AI"
+                    AnalysisSource.DEEPSEEK -> "Analyzed with AI"
+                    AnalysisSource.GEMINI -> "Analyzed with AI"
                     AnalysisSource.DEMO -> "Demo estimate"
                     AnalysisSource.MANUAL -> ""
                 },
@@ -1093,7 +1289,7 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
                 stepCalories = snapshot.todayStepCalories,
                 unitSystem = snapshot.unitSystem,
                 errorNote = if (forceRemote && !snapshot.hasDeepseekApiKey) {
-                    "Smart Local Coach active — add your DeepSeek API key in Body → Settings for AI insights."
+                    "Smart Local Coach active — add your AI API key in Body → Settings for AI insights."
                 } else {
                     null
                 }
@@ -1136,6 +1332,148 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
             apiKeyTestMessage.value = result.fold(
                 onSuccess = { it },
                 onFailure = { it.message ?: "Connection failed" }
+            )
+        }
+    }
+
+    fun logBodyMeasurement(
+        waistCm: Double?,
+        chestCm: Double?,
+        armsCm: Double?,
+        thighsCm: Double?,
+        hipsCm: Double?,
+        neckCm: Double?
+    ) {
+        if (listOfNotNull(waistCm, chestCm, armsCm, thighsCm, hipsCm, neckCm).isEmpty()) return
+        val today = CalendarUtils.todayEpochDay()
+        val entry = BodyMeasurementEntry(
+            id = "m_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}",
+            dateEpochDay = today,
+            waistCm = waistCm,
+            chestCm = chestCm,
+            armsCm = armsCm,
+            thighsCm = thighsCm,
+            hipsCm = hipsCm,
+            neckCm = neckCm
+        )
+        repository.saveMeasurement(entry)
+        snackbarMessage.value = "Tape measurements logged"
+    }
+
+    fun deleteBodyMeasurement(id: String) {
+        repository.deleteMeasurement(id)
+        snackbarMessage.value = "Measurement entry removed"
+    }
+
+    fun addProgressPhoto(uri: Uri, pose: ProgressPhotoPose) {
+        val snapshot = uiState.value
+        val today = CalendarUtils.todayEpochDay()
+        viewModelScope.launch {
+            val saved = repository.addProgressPhotoFromUri(
+                uri = uri,
+                epochDay = today,
+                pose = pose,
+                weightKg = snapshot.profile.currentWeightKg
+            )
+            snackbarMessage.value = if (saved != null) {
+                "Private ${pose.label} photo saved on-device"
+            } else {
+                "Could not save photo"
+            }
+        }
+    }
+
+    fun deleteProgressPhoto(id: String) {
+        viewModelScope.launch {
+            repository.deleteProgressPhoto(id)
+            snackbarMessage.value = "Progress photo deleted"
+        }
+    }
+
+    fun applyAdaptiveCalorieTarget(recommendedCalories: Int) {
+        val snapshot = uiState.value
+        val safeCalories = recommendedCalories.coerceIn(1200, 4500)
+        val proteinG = snapshot.effectiveProteinG.coerceAtLeast(60)
+        val remainingCals = (safeCalories - proteinG * 4).coerceAtLeast(300)
+        val fatG = ((remainingCals * 0.28) / 9.0).roundToInt().coerceAtLeast(30)
+        val carbsG = ((remainingCals - fatG * 9) / 4.0).roundToInt().coerceAtLeast(50)
+        val updated = snapshot.profile.copy(
+            useAutoTargets = false,
+            manualCalories = safeCalories,
+            manualProteinG = proteinG,
+            manualCarbsG = carbsG,
+            manualFatG = fatG,
+            manualWaterMl = snapshot.effectiveWaterMl
+        )
+        viewModelScope.launch {
+            repository.updateProfile(updated)
+            snackbarMessage.value = "Daily calorie target set to $safeCalories kcal"
+        }
+    }
+
+    fun saveTodayRecovery(sleepHours: Double, energyScore: Int, sorenessLevel: Int) {
+        val today = CalendarUtils.todayEpochDay()
+        val entry = RecoveryCheckIn(
+            dateEpochDay = today,
+            sleepHours = sleepHours.coerceIn(2.0, 14.0),
+            energyScore = energyScore.coerceIn(1, 5),
+            sorenessLevel = sorenessLevel.coerceIn(1, 3)
+        )
+        repository.saveRecoveryCheckIn(entry)
+        snackbarMessage.value = "Readiness saved (${entry.readinessScore}/100 • ${entry.readinessLabel})"
+    }
+
+    fun updateNudgeSettings(settings: PhysiqueNudgeSettings) {
+        repository.saveNudgeSettings(settings)
+    }
+
+    fun switchProfileSlot(slotId: String) {
+        val snapshot = uiState.value
+        if (slotId == snapshot.activeProfileSlotId) return
+        val currentPlanName = snapshot.activePlan?.plan?.name.orEmpty()
+        viewModelScope.launch {
+            repository.switchProfileSlot(
+                targetSlotId = slotId,
+                currentProfile = snapshot.profile,
+                currentActivePlanName = currentPlanName
+            )
+            val label = snapshot.savedProfiles.firstOrNull { it.slotId == slotId }?.displayName ?: "profile"
+            snackbarMessage.value = "Switched to $label"
+        }
+    }
+
+    fun exportBackupToUri(uri: Uri) {
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = repository.buildBackupJsonString()
+                    resolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Cannot open destination file")
+                }
+            }
+            snackbarMessage.value = result.fold(
+                onSuccess = { "Local JSON backup exported" },
+                onFailure = { "Export failed: ${it.message ?: "unknown error"}" }
+            )
+        }
+    }
+
+    fun restoreBackupFromUri(uri: Uri) {
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = resolver.openInputStream(uri)?.use { input ->
+                        input.bufferedReader(Charsets.UTF_8).readText()
+                    } ?: error("Cannot open backup file")
+                    repository.restoreBackupJsonString(raw).getOrThrow()
+                }
+            }
+            snackbarMessage.value = result.fold(
+                onSuccess = { it },
+                onFailure = { "Restore failed: ${it.message ?: "invalid JSON"}" }
             )
         }
     }

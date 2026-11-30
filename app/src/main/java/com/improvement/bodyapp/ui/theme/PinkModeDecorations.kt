@@ -51,9 +51,9 @@ fun pinkHeroGradientBrush(): Brush = Brush.linearGradient(
 
 fun darkHeroGradientBrush(): Brush = Brush.linearGradient(
     colors = listOf(
-        Color(0xFF102A21),
-        Color(0xFF141D28),
-        Color(0xFF112131)
+        Color(0xFF082B44),
+        Color(0xFF0F1623),
+        Color(0xFF161F3B)
     )
 )
 

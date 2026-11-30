@@ -16,8 +16,14 @@ import com.improvement.bodyapp.data.local.WorkoutPlanEntity
 import com.improvement.bodyapp.data.local.WorkoutSessionEntity
 import com.improvement.bodyapp.data.media.MealPhotoStorage
 import com.improvement.bodyapp.data.prefs.AppPreferences
+import com.improvement.bodyapp.domain.BodyMeasurementEntry
 import com.improvement.bodyapp.domain.ExerciseHistoryHint
 import com.improvement.bodyapp.domain.FoodAnalysisResult
+import com.improvement.bodyapp.domain.PhysiqueNudgeSettings
+import com.improvement.bodyapp.domain.ProgressPhotoEntry
+import com.improvement.bodyapp.domain.ProgressPhotoPose
+import com.improvement.bodyapp.domain.RecoveryCheckIn
+import com.improvement.bodyapp.domain.SavedProfileSlot
 import com.improvement.bodyapp.domain.SplitType
 import com.improvement.bodyapp.domain.ThemeMode
 import com.improvement.bodyapp.domain.UnitSystem
@@ -30,6 +36,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 
 class BodyRepository(
     private val db: BodyDatabase,
@@ -50,6 +59,12 @@ class BodyRepository(
     val themeMode: StateFlow<ThemeMode> = preferences.themeMode
     val dailyStepsByDay: StateFlow<Map<Long, Int>> = preferences.dailyStepsByDay
     val stepGoal: StateFlow<Int> = preferences.stepGoal
+    val measurements: StateFlow<List<BodyMeasurementEntry>> = preferences.measurements
+    val progressPhotos: StateFlow<List<ProgressPhotoEntry>> = preferences.progressPhotos
+    val recoveryByDay: StateFlow<Map<Long, RecoveryCheckIn>> = preferences.recoveryByDay
+    val nudgeSettings: StateFlow<PhysiqueNudgeSettings> = preferences.nudgeSettings
+    val activeProfileSlotId: StateFlow<String> = preferences.activeProfileSlotId
+    val savedProfiles: StateFlow<List<SavedProfileSlot>> = preferences.savedProfiles
 
     suspend fun ensureSeeded() {
         DatabaseSeeder.seedIfEmpty(db)
@@ -286,6 +301,267 @@ class BodyRepository(
 
     fun saveStepGoal(goal: Int) {
         preferences.saveStepGoal(goal)
+    }
+
+    fun saveMeasurement(entry: BodyMeasurementEntry) {
+        preferences.saveMeasurement(entry)
+    }
+
+    fun deleteMeasurement(id: String) {
+        preferences.deleteMeasurement(id)
+    }
+
+    suspend fun addProgressPhotoFromUri(
+        uri: Uri,
+        epochDay: Long,
+        pose: ProgressPhotoPose,
+        weightKg: Double
+    ): ProgressPhotoEntry? {
+        val persistedPath = photoStorage.persistCompressedPhoto(uri) ?: return null
+        val entry = ProgressPhotoEntry(
+            id = "photo_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}",
+            dateEpochDay = epochDay,
+            pose = pose,
+            photoPath = persistedPath,
+            weightKg = weightKg
+        )
+        preferences.addProgressPhoto(entry)
+        return entry
+    }
+
+    suspend fun deleteProgressPhoto(id: String) {
+        val removed = preferences.deleteProgressPhoto(id)
+        photoStorage.deletePhotoIfExists(removed?.photoPath)
+    }
+
+    fun saveRecoveryCheckIn(checkIn: RecoveryCheckIn) {
+        preferences.saveRecoveryCheckIn(checkIn)
+    }
+
+    fun saveNudgeSettings(settings: PhysiqueNudgeSettings) {
+        preferences.saveNudgeSettings(settings)
+    }
+
+    suspend fun switchProfileSlot(
+        targetSlotId: String,
+        currentProfile: UserProfileEntity,
+        currentActivePlanName: String
+    ) {
+        val currentSlotId = preferences.activeProfileSlotId.value
+        val existingCurrent = preferences.savedProfiles.value.firstOrNull { it.slotId == currentSlotId }
+        val updatedCurrent = SavedProfileSlot(
+            slotId = currentSlotId,
+            displayName = existingCurrent?.displayName ?: if (currentSlotId == "partner") "Partner" else "You",
+            themeMode = preferences.themeMode.value,
+            sex = currentProfile.sex,
+            age = currentProfile.age,
+            heightCm = currentProfile.heightCm,
+            currentWeightKg = currentProfile.currentWeightKg,
+            goalWeightKg = currentProfile.goalWeightKg,
+            activityLevel = currentProfile.activityLevel,
+            fitnessGoal = currentProfile.fitnessGoal,
+            useAutoTargets = currentProfile.useAutoTargets,
+            manualCalories = currentProfile.manualCalories,
+            manualProteinG = currentProfile.manualProteinG,
+            manualCarbsG = currentProfile.manualCarbsG,
+            manualFatG = currentProfile.manualFatG,
+            manualWaterMl = currentProfile.manualWaterMl,
+            weeklyWorkoutTarget = currentProfile.weeklyWorkoutTarget,
+            unitSystem = currentProfile.unitSystem,
+            stepGoal = preferences.stepGoal.value,
+            activePlanName = currentActivePlanName
+        )
+        preferences.upsertProfileSlot(updatedCurrent)
+
+        val target = preferences.savedProfiles.value.firstOrNull { it.slotId == targetSlotId } ?: return
+        userProfileDao.upsertProfile(
+            UserProfileEntity(
+                id = 1,
+                sex = target.sex,
+                age = target.age,
+                heightCm = target.heightCm,
+                currentWeightKg = target.currentWeightKg,
+                goalWeightKg = target.goalWeightKg,
+                activityLevel = target.activityLevel,
+                fitnessGoal = target.fitnessGoal,
+                useAutoTargets = target.useAutoTargets,
+                manualCalories = target.manualCalories,
+                manualProteinG = target.manualProteinG,
+                manualCarbsG = target.manualCarbsG,
+                manualFatG = target.manualFatG,
+                manualWaterMl = target.manualWaterMl,
+                weeklyWorkoutTarget = target.weeklyWorkoutTarget,
+                unitSystem = target.unitSystem
+            )
+        )
+        preferences.saveThemeMode(target.themeMode)
+        preferences.saveStepGoal(target.stepGoal)
+        preferences.setActiveProfileSlotId(targetSlotId)
+
+        if (target.activePlanName.isNotBlank()) {
+            val allPlans = workoutPlanDao.observePlansWithDays().first()
+            val match = allPlans.firstOrNull {
+                it.plan.name.equals(target.activePlanName, ignoreCase = true)
+            }
+            if (match != null) {
+                workoutPlanDao.setActivePlan(match.plan.id)
+            }
+        }
+    }
+
+    suspend fun buildBackupJsonString(): String {
+        val profile = userProfileDao.getProfileOnce() ?: UserProfileEntity(id = 1)
+        val weightLogs = weightLogDao.observeWeightLogs().first()
+        val hydrationLogs = hydrationDao.observeAllHydration().first()
+        val meals = mealLogDao.observeAllMeals().first()
+
+        val root = JSONObject()
+            .put("version", 1)
+            .put("exportedAtMillis", System.currentTimeMillis())
+            .put("preferences", preferences.exportPreferencesJson())
+            .put(
+                "profile",
+                JSONObject()
+                    .put("sex", profile.sex)
+                    .put("age", profile.age)
+                    .put("heightCm", profile.heightCm)
+                    .put("currentWeightKg", profile.currentWeightKg)
+                    .put("goalWeightKg", profile.goalWeightKg)
+                    .put("activityLevel", profile.activityLevel)
+                    .put("fitnessGoal", profile.fitnessGoal)
+                    .put("useAutoTargets", profile.useAutoTargets)
+                    .put("manualCalories", profile.manualCalories)
+                    .put("manualProteinG", profile.manualProteinG)
+                    .put("manualCarbsG", profile.manualCarbsG)
+                    .put("manualFatG", profile.manualFatG)
+                    .put("manualWaterMl", profile.manualWaterMl)
+                    .put("weeklyWorkoutTarget", profile.weeklyWorkoutTarget)
+                    .put("unitSystem", profile.unitSystem)
+            )
+        val weightArr = JSONArray()
+        weightLogs.forEach { w ->
+            weightArr.put(
+                JSONObject()
+                    .put("id", w.id)
+                    .put("dateEpochDay", w.dateEpochDay)
+                    .put("weightKg", w.weightKg)
+                    .put("notes", w.notes)
+            )
+        }
+        root.put("weightLogs", weightArr)
+
+        val hydrationArr = JSONArray()
+        hydrationLogs.forEach { h ->
+            hydrationArr.put(
+                JSONObject()
+                    .put("dateEpochDay", h.dateEpochDay)
+                    .put("amountMl", h.amountMl)
+            )
+        }
+        root.put("hydrationLogs", hydrationArr)
+
+        val mealsArr = JSONArray()
+        meals.forEach { m ->
+            mealsArr.put(
+                JSONObject()
+                    .put("id", m.id)
+                    .put("dateEpochDay", m.dateEpochDay)
+                    .put("mealType", m.mealType)
+                    .put("timestampMillis", m.timestampMillis)
+                    .put("title", m.title)
+                    .put("calories", m.calories)
+                    .put("proteinG", m.proteinG)
+                    .put("carbsG", m.carbsG)
+                    .put("fatG", m.fatG)
+                    .put("itemsJson", m.itemsJson)
+                    .put("analysisSource", m.analysisSource)
+                    .put("notes", m.notes)
+                    .put("isFavorite", m.isFavorite)
+            )
+        }
+        root.put("meals", mealsArr)
+        return root.toString(2)
+    }
+
+    suspend fun restoreBackupJsonString(rawJson: String): Result<String> {
+        return runCatching {
+            val root = JSONObject(rawJson)
+            root.optJSONObject("preferences")?.let { preferences.restorePreferencesJson(it) }
+            root.optJSONObject("profile")?.let { p ->
+                userProfileDao.upsertProfile(
+                    UserProfileEntity(
+                        id = 1,
+                        sex = p.optString("sex", "MALE"),
+                        age = p.optInt("age", 26),
+                        heightCm = p.optDouble("heightCm", 175.0),
+                        currentWeightKg = p.optDouble("currentWeightKg", 75.0),
+                        goalWeightKg = p.optDouble("goalWeightKg", 72.0),
+                        activityLevel = p.optString("activityLevel", "MODERATE"),
+                        fitnessGoal = p.optString("fitnessGoal", "LOSE_FAT"),
+                        useAutoTargets = p.optBoolean("useAutoTargets", true),
+                        manualCalories = p.optInt("manualCalories", 2200),
+                        manualProteinG = p.optInt("manualProteinG", 150),
+                        manualCarbsG = p.optInt("manualCarbsG", 220),
+                        manualFatG = p.optInt("manualFatG", 70),
+                        manualWaterMl = p.optInt("manualWaterMl", 2600),
+                        weeklyWorkoutTarget = p.optInt("weeklyWorkoutTarget", 4),
+                        unitSystem = p.optString("unitSystem", "METRIC")
+                    )
+                )
+            }
+            var weightCount = 0
+            root.optJSONArray("weightLogs")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    weightLogDao.insertWeightLog(
+                        WeightLogEntity(
+                            id = o.optLong("id", 0L),
+                            dateEpochDay = o.optLong("dateEpochDay", 0L),
+                            weightKg = o.optDouble("weightKg", 70.0),
+                            notes = o.optString("notes", "")
+                        )
+                    )
+                    weightCount++
+                }
+            }
+            root.optJSONArray("hydrationLogs")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    hydrationDao.upsertHydration(
+                        HydrationLogEntity(
+                            dateEpochDay = o.optLong("dateEpochDay", 0L),
+                            amountMl = o.optInt("amountMl", 0)
+                        )
+                    )
+                }
+            }
+            var mealCount = 0
+            root.optJSONArray("meals")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    mealLogDao.upsertMeal(
+                        MealLogEntity(
+                            id = o.optLong("id", 0L),
+                            dateEpochDay = o.optLong("dateEpochDay", 0L),
+                            mealType = o.optString("mealType", "LUNCH"),
+                            timestampMillis = o.optLong("timestampMillis", System.currentTimeMillis()),
+                            title = o.optString("title", "Meal"),
+                            photoPath = null,
+                            calories = o.optInt("calories", 0),
+                            proteinG = o.optDouble("proteinG", 0.0),
+                            carbsG = o.optDouble("carbsG", 0.0),
+                            fatG = o.optDouble("fatG", 0.0),
+                            itemsJson = o.optString("itemsJson", "[]"),
+                            analysisSource = o.optString("analysisSource", "MANUAL"),
+                            notes = o.optString("notes", ""),
+                            isFavorite = o.optBoolean("isFavorite", false)
+                        )
+                    )
+                    mealCount++
+                }
+            }
+            "Restored profile, $weightCount weigh-ins, and $mealCount meals"
+        }
     }
 
     suspend fun generateWorkoutCoachInsight(

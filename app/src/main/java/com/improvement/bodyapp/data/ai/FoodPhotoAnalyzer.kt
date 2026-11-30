@@ -54,7 +54,7 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
                     val content = FoodAnalysisParser.extractOpenAiChoiceContent(response.body)
                     if (content.isNullOrBlank()) {
                         return manualFallbackResult(
-                            "DeepSeek returned an empty response. Please enter nutrition values manually."
+                            "AI returned an empty response. Please enter nutrition values manually."
                         )
                     }
                     return FoodAnalysisParser.parse(content, AnalysisSource.DEEPSEEK)
@@ -66,17 +66,17 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
                 }
                 response.code == 401 || response.code == 403 -> {
                     return manualFallbackResult(
-                        "DeepSeek API key was rejected (HTTP ${response.code}). Check your key in Body → Settings or enter macros manually."
+                        "AI API key was rejected (HTTP ${response.code}). Check your key in Body → Settings or enter macros manually."
                     )
                 }
                 response.code == 402 -> {
                     return manualFallbackResult(
-                        "DeepSeek account has insufficient balance (HTTP 402). Top up credits at platform.deepseek.com or enter macros manually."
+                        "AI account has insufficient balance (HTTP 402). Check your account or enter macros manually."
                     )
                 }
                 response.code == 429 -> {
                     return manualFallbackResult(
-                        "DeepSeek API rate limit reached (HTTP 429). Wait a moment or enter macros manually."
+                        "AI rate limit reached (HTTP 429). Wait a moment or enter macros manually."
                     )
                 }
                 else -> {
@@ -89,7 +89,7 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
 
         val detail = if (lastHttpCode != 0) "HTTP $lastHttpCode" else lastErrorBody.take(120)
         return manualFallbackResult(
-            "DeepSeek photo analysis unavailable ($detail). You can edit and save macros manually."
+            "AI photo analysis unavailable ($detail). You can edit and save macros manually."
         )
     }
 
@@ -246,7 +246,7 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
                 FoodItemEstimate("Steamed Jasmine Rice", "1 cup", 205, 4.2, 44.5, 0.4),
                 FoodItemEstimate("Avocado & Greens", "1/2 cup", 87, 1.8, 7.5, 10.2)
             ),
-            confidenceNote = "Demo estimate — add your DeepSeek API key in Body → Settings (platform.deepseek.com) for real AI photo analysis.",
+            confidenceNote = "Demo estimate — add your AI API key in Body → Settings for real AI photo analysis.",
             source = AnalysisSource.DEMO,
             errorMessage = null
         )

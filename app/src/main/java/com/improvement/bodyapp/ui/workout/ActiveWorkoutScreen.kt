@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import com.improvement.bodyapp.domain.ActiveExerciseUi
 import com.improvement.bodyapp.domain.ActiveSetUi
 import com.improvement.bodyapp.domain.ActiveWorkoutState
+import com.improvement.bodyapp.domain.ExerciseEffort
+import com.improvement.bodyapp.domain.ExerciseHistoryHint
 import com.improvement.bodyapp.domain.ThemeMode
 import com.improvement.bodyapp.domain.UnitConverter
 import com.improvement.bodyapp.domain.UnitSystem
@@ -270,6 +272,9 @@ fun ActiveWorkoutScreen(
                         onToggleSetCompleted = { setIndex ->
                             viewModel.toggleActiveSetCompleted(exerciseIndex, setIndex)
                         },
+                        onSetEffort = { effort ->
+                            viewModel.setActiveExerciseEffort(exerciseIndex, effort)
+                        },
                         onAddSet = { viewModel.addSetToActiveExercise(exerciseIndex) },
                         onOpenGuide = { guideExercise = exercise }
                     )
@@ -365,13 +370,14 @@ private fun RestTimerBanner(
     onAdd15: () -> Unit,
     onSkip: () -> Unit
 ) {
+    val accent = MaterialTheme.fitnessColors.workoutBlue
     val safeTotal = totalSeconds.coerceAtLeast(1)
     val progress = (remainingSeconds.toFloat() / safeTotal.toFloat()).coerceIn(0f, 1f)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(FitnessColors.WorkoutBlue.copy(alpha = 0.12f))
+            .background(accent.copy(alpha = 0.12f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -387,12 +393,12 @@ private fun RestTimerBanner(
                 Icon(
                     imageVector = Icons.Rounded.Timer,
                     contentDescription = null,
-                    tint = FitnessColors.WorkoutBlue,
+                    tint = accent,
                     modifier = Modifier.size(20.dp)
                 )
                 Column {
                     Text(
-                        text = "Rest Timer",
+                        text = "Auto Rest Timer",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -400,7 +406,7 @@ private fun RestTimerBanner(
                         text = formatCountdown(remainingSeconds),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = FitnessColors.WorkoutBlue
+                        color = accent
                     )
                 }
             }
@@ -445,8 +451,8 @@ private fun RestTimerBanner(
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(999.dp)),
-            color = FitnessColors.WorkoutBlue,
-            trackColor = FitnessColors.WorkoutBlue.copy(alpha = 0.2f),
+            color = accent,
+            trackColor = accent.copy(alpha = 0.2f),
             strokeCap = StrokeCap.Round
         )
     }
@@ -462,6 +468,7 @@ private fun ActiveExerciseCard(
     aiSuggestion: WorkoutSuggestionItem?,
     onUpdateSet: (setIndex: Int, weightKg: Double, reps: Int) -> Unit,
     onToggleSetCompleted: (setIndex: Int) -> Unit,
+    onSetEffort: (ExerciseEffort) -> Unit,
     onAddSet: () -> Unit,
     onOpenGuide: () -> Unit
 ) {
@@ -625,6 +632,7 @@ private fun ActiveExerciseCard(
             exercise.sets.forEachIndexed { setIndex, set ->
                 ActiveSetRow(
                     set = set,
+                    historyHint = exercise.historyHint,
                     exerciseKey = "${exerciseIndex}_${set.setNumber}",
                     unitSystem = unitSystem,
                     onUpdate = { weightKg, reps -> onUpdateSet(setIndex, weightKg, reps) },
@@ -632,17 +640,51 @@ private fun ActiveExerciseCard(
                 )
             }
 
-            TextButton(
-                onClick = onAddSet,
-                modifier = Modifier.align(Alignment.Start)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Add Set")
+                TextButton(onClick = onAddSet) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add Set")
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = "Effort:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ExerciseEffort.entries.forEach { effortOption ->
+                        val selected = exercise.effort == effortOption
+                        Surface(
+                            onClick = { onSetEffort(effortOption) },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            }
+                        ) {
+                            Text(
+                                text = effortOption.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -651,11 +693,13 @@ private fun ActiveExerciseCard(
 @Composable
 private fun ActiveSetRow(
     set: ActiveSetUi,
+    historyHint: ExerciseHistoryHint?,
     exerciseKey: String,
     unitSystem: UnitSystem,
     onUpdate: (weightKg: Double, reps: Int) -> Unit,
     onToggleCompleted: () -> Unit
 ) {
+    val fitness = MaterialTheme.fitnessColors
     var weightFocused by remember { mutableStateOf(false) }
     var repsFocused by remember { mutableStateOf(false) }
 
@@ -685,8 +729,8 @@ private fun ActiveSetRow(
     }
 
     val rowBackground = when {
-        set.isNewPr -> FitnessColors.PrGold.copy(alpha = 0.14f)
-        set.isCompleted -> FitnessColors.HitGreen.copy(alpha = 0.10f)
+        set.isNewPr -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        set.isCompleted -> fitness.hitGreen.copy(alpha = 0.10f)
         else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
 
@@ -763,7 +807,7 @@ private fun ActiveSetRow(
                 checked = set.isCompleted,
                 onCheckedChange = { onToggleCompleted() },
                 colors = IconButtonDefaults.filledIconToggleButtonColors(
-                    checkedContainerColor = if (set.isNewPr) FitnessColors.PrGold else FitnessColors.HitGreen,
+                    checkedContainerColor = if (set.isNewPr) MaterialTheme.colorScheme.primary else fitness.hitGreen,
                     checkedContentColor = MaterialTheme.colorScheme.onPrimary,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 ),
@@ -776,24 +820,48 @@ private fun ActiveSetRow(
             }
         }
 
-        if (set.isNewPr) {
+        if (set.isNewPr || historyHint != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(start = 40.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 40.dp, end = 4.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.EmojiEvents,
-                    contentDescription = "New Personal Record",
-                    tint = FitnessColors.PrGold,
-                    modifier = Modifier.size(14.dp)
-                )
                 Text(
-                    text = "New PR!",
+                    text = if (historyHint != null) {
+                        "Prev: ${UnitConverter.formatWeight(historyHint.lastWeightKg, unitSystem)} × ${historyHint.lastReps}"
+                    } else {
+                        ""
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = FitnessColors.HitGreen
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (set.isNewPr) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EmojiEvents,
+                                contentDescription = "New Personal Record",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "NEW PR",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -122,6 +122,7 @@ fun DashboardScreen(
     onSetSteps: (Int) -> Unit,
     onCycleTheme: () -> Unit,
     onRefreshCoach: () -> Unit,
+    onOpenActivityHistory: () -> Unit,
     onStartWorkout: (WorkoutDayWithExercises) -> Unit,
     onQuickWorkout: () -> Unit,
     onSnapFood: () -> Unit,
@@ -149,6 +150,17 @@ fun DashboardScreen(
                 onCycleTheme = onCycleTheme,
                 onOpenBodySettings = onOpenBodySettings
             )
+        }
+
+        if (uiState.todayRecovery != null || uiState.activeNudgeMessage != null) {
+            item {
+                RecoveryAndNudgeStrip(
+                    readinessScore = uiState.todayRecovery?.readinessScore,
+                    readinessLabel = uiState.todayRecovery?.readinessLabel,
+                    nudgeMessage = uiState.activeNudgeMessage,
+                    onOpenBody = onOpenBodySettings
+                )
+            }
         }
 
         if (uiState.themeMode == ThemeMode.PINK) {
@@ -189,24 +201,15 @@ fun DashboardScreen(
         }
 
         item {
-            StepsAndBurnCard(
-                steps = uiState.todaySteps,
-                goalSteps = uiState.stepGoal,
-                caloriesBurned = uiState.todayStepCalories,
-                distanceKm = uiState.todayStepDistanceKm,
-                unitSystem = uiState.unitSystem,
+            TodayAlignedBentoGrid(
+                uiState = uiState,
                 hasStepSensor = hasStepSensor,
                 isStepAutoTracking = isStepAutoTracking,
                 canRequestStepPermission = canRequestStepPermission,
                 onRequestPermission = onRequestStepPermission,
                 onAddSteps = onAddSteps,
-                onEditSteps = { showEditStepsDialog = true }
-            )
-        }
-
-        item {
-            HydrationAndWeightRow(
-                uiState = uiState,
+                onEditSteps = { showEditStepsDialog = true },
+                onOpenActivityHistory = onOpenActivityHistory,
                 onAddWater = onAddWater,
                 onOpenBody = onOpenBodySettings
             )
@@ -268,6 +271,72 @@ fun DashboardScreen(
                 showEditStepsDialog = false
             }
         )
+    }
+}
+
+@Composable
+private fun RecoveryAndNudgeStrip(
+    readinessScore: Int?,
+    readinessLabel: String?,
+    nudgeMessage: String?,
+    onOpenBody: () -> Unit
+) {
+    val fitness = MaterialTheme.fitnessColors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (readinessScore != null && readinessLabel != null) {
+            val badgeColor = when {
+                readinessScore >= 75 -> fitness.hitGreen
+                readinessScore >= 50 -> fitness.workoutBlue
+                else -> fitness.partialAmber
+            }
+            Surface(
+                onClick = onOpenBody,
+                shape = RoundedCornerShape(12.dp),
+                color = badgeColor.copy(alpha = 0.14f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = null,
+                        tint = badgeColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "$readinessScore • $readinessLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeColor,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        if (nudgeMessage != null) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = nudgeMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                )
+            }
+        }
     }
 }
 
@@ -406,13 +475,14 @@ private fun HeroWorkoutCard(
     val heroTextColor = Color.White
     val heroMuted = Color.White.copy(alpha = 0.78f)
     val ctaContainer = when (uiState.themeMode) {
-        ThemeMode.DARK -> Color(0xFF22C55E)
+        ThemeMode.DARK -> Color(0xFF38BDF8)
         ThemeMode.PINK -> Color.White
         ThemeMode.LIGHT -> Color(0xFF22C55E)
     }
     val ctaTextColor = when (uiState.themeMode) {
         ThemeMode.PINK -> Color(0xFFBE185D)
-        else -> Color(0xFF052E16)
+        ThemeMode.DARK -> Color(0xFF031926)
+        ThemeMode.LIGHT -> Color(0xFF052E16)
     }
 
     val scheduled = uiState.todaysScheduledDay
@@ -428,7 +498,11 @@ private fun HeroWorkoutCard(
         shape = RoundedCornerShape(24.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = if (isPink) Color(0xFFF472B6).copy(alpha = 0.6f) else Color(0xFF22C55E).copy(alpha = 0.35f)
+            color = when (uiState.themeMode) {
+                ThemeMode.PINK -> Color(0xFFF472B6).copy(alpha = 0.6f)
+                ThemeMode.DARK -> Color(0xFF38BDF8).copy(alpha = 0.42f)
+                ThemeMode.LIGHT -> Color(0xFF22C55E).copy(alpha = 0.35f)
+            }
         ),
         shadowElevation = 4.dp
     ) {
@@ -565,7 +639,7 @@ private fun WorkoutAiCoachCard(
 ) {
     val fitness = MaterialTheme.fitnessColors
     val badgeText = when (insight.source) {
-        AnalysisSource.DEEPSEEK -> "DeepSeek AI"
+        AnalysisSource.DEEPSEEK -> "AI Coach"
         else -> if (hasApiKey) "Smart Coach" else "Local Coach"
     }
 
@@ -772,7 +846,35 @@ private fun DailyFuelBentoCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
-            HitStatusBadge(state = status.state)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = fitness.partialAmber.copy(alpha = 0.16f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = fitness.partialAmber,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "${uiState.todayTotalActiveBurn} burned",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = fitness.partialAmber
+                        )
+                    }
+                }
+                HitStatusBadge(state = status.state)
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -855,342 +957,548 @@ private fun DailyFuelBentoCard(
 }
 
 @Composable
-private fun StepsAndBurnCard(
-    steps: Int,
-    goalSteps: Int,
-    caloriesBurned: Int,
-    distanceKm: Double,
-    unitSystem: UnitSystem,
+private fun TodayAlignedBentoGrid(
+    uiState: BodyAppUiState,
     hasStepSensor: Boolean,
     isStepAutoTracking: Boolean,
     canRequestStepPermission: Boolean,
     onRequestPermission: () -> Unit,
     onAddSteps: (Int) -> Unit,
-    onEditSteps: () -> Unit
-) {
-    val fitness = MaterialTheme.fitnessColors
-    val safeGoal = goalSteps.coerceAtLeast(1)
-    val animatedProgress by animateFloatAsState(
-        targetValue = (steps.toFloat() / safeGoal.toFloat()).coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 350),
-        label = "stepsProgress"
-    )
-    val distLabel = if (unitSystem == UnitSystem.METRIC) {
-        String.format(Locale.US, "%.2f km", distanceKm)
-    } else {
-        String.format(Locale.US, "%.2f mi", distanceKm * 0.621371)
-    }
-
-    BodyCard(onClick = onEditSteps) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
-                    contentDescription = null,
-                    tint = fitness.workoutBlue,
-                    modifier = Modifier.size(22.dp)
-                )
-                Column {
-                    Text(
-                        text = "Steps & Walking Burn",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = when {
-                            isStepAutoTracking -> "Auto step sensor active • $distLabel"
-                            canRequestStepPermission && hasStepSensor -> "Tap Enable Auto for phone pedometer • $distLabel"
-                            else -> "Tap card to set exact steps • $distLabel"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = fitness.partialAmber.copy(alpha = 0.16f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.LocalFireDepartment,
-                        contentDescription = null,
-                        tint = fitness.partialAmber,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "$caloriesBurned kcal",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = fitness.partialAmber
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Text(
-                text = String.format(Locale.getDefault(), "%,d", steps),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = fitness.workoutBlue
-            )
-            Text(
-                text = "/ ${String.format(Locale.getDefault(), "%,d", goalSteps)} goal",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        LinearProgressIndicator(
-            progress = { animatedProgress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(9.dp)
-                .clip(RoundedCornerShape(999.dp)),
-            color = fitness.workoutBlue,
-            trackColor = fitness.workoutBlue.copy(alpha = 0.16f),
-            strokeCap = StrokeCap.Round
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (canRequestStepPermission && hasStepSensor) {
-                FilledTonalButton(
-                    onClick = onRequestPermission,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Enable Auto", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                }
-            } else {
-                OutlinedButton(
-                    onClick = onEditSteps,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Edit Steps", style = MaterialTheme.typography.labelMedium)
-                }
-            }
-            FilledTonalButton(
-                onClick = { onAddSteps(500) },
-                modifier = Modifier
-                    .weight(0.9f)
-                    .heightIn(min = 42.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("+500", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            }
-            FilledTonalButton(
-                onClick = { onAddSteps(2000) },
-                modifier = Modifier
-                    .weight(0.95f)
-                    .heightIn(min = 42.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("+2,000", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun HydrationAndWeightRow(
-    uiState: BodyAppUiState,
+    onEditSteps: () -> Unit,
+    onOpenActivityHistory: () -> Unit,
     onAddWater: (Int) -> Unit,
     onOpenBody: () -> Unit
 ) {
     val fitness = MaterialTheme.fitnessColors
-    val safeTarget = uiState.effectiveWaterMl.coerceAtLeast(1)
-    val waterProgress by animateFloatAsState(
-        targetValue = (uiState.todayHydrationMl.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f),
+    val safeStepGoal = uiState.stepGoal.coerceAtLeast(1)
+    val stepFraction = (uiState.todaySteps.toFloat() / safeStepGoal.toFloat()).coerceIn(0f, 1f)
+    val animatedStepProgress by animateFloatAsState(
+        targetValue = stepFraction,
+        animationSpec = tween(durationMillis = 350),
+        label = "bentoStepsProgress"
+    )
+    val stepPct = ((uiState.todaySteps.toFloat() / safeStepGoal.toFloat()) * 100f).roundToInt()
+    val distLabel = if (uiState.unitSystem == UnitSystem.METRIC) {
+        String.format(Locale.US, "%.2f km", uiState.todayStepDistanceKm)
+    } else {
+        String.format(Locale.US, "%.2f mi", uiState.todayStepDistanceKm * 0.621371)
+    }
+    val goalStepsLabel = if (safeStepGoal >= 1000 && safeStepGoal % 1000 == 0) {
+        "${safeStepGoal / 1000}k"
+    } else {
+        String.format(Locale.getDefault(), "%,d", safeStepGoal)
+    }
+
+    val safeWaterTarget = uiState.effectiveWaterMl.coerceAtLeast(1)
+    val waterFraction = (uiState.todayHydrationMl.toFloat() / safeWaterTarget.toFloat()).coerceIn(0f, 1f)
+    val animatedWaterProgress by animateFloatAsState(
+        targetValue = waterFraction,
         animationSpec = tween(durationMillis = 350),
         label = "bentoHydration"
     )
+    val waterPct = ((uiState.todayHydrationMl.toFloat() / safeWaterTarget.toFloat()) * 100f).roundToInt()
     val smallStepMl = if (uiState.unitSystem == UnitSystem.METRIC) 250 else UnitConverter.ozToMl(8.0)
     val smallLabel = if (uiState.unitSystem == UnitSystem.METRIC) "+250ml" else "+8oz"
+
+    val totalBurn = uiState.todayTotalActiveBurn.coerceAtLeast(0)
+    val burnBarTarget = maxOf(600, totalBurn)
+    val walkShare = (uiState.todayStepCalories.toFloat() / burnBarTarget.toFloat()).coerceIn(0f, 1f)
+    val liftShare = (uiState.todayWorkoutCalories.toFloat() / burnBarTarget.toFloat()).coerceIn(0f, (1f - walkShare).coerceAtLeast(0f))
 
     val weights = uiState.weightLogs.sortedBy { it.dateEpochDay }.takeLast(6)
     val latestKg = uiState.profile.currentWeightKg
     val deltaKg = if (weights.size >= 2) weights.last().weightKg - weights.first().weightKg else 0.0
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        BodyCard(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(13.dp)
+    val cardHeight = 124.dp
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Row 1: Steps + Total Active Burn (equal height, aligned bands)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            BodyCard(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(cardHeight),
+                onClick = onOpenActivityHistory,
+                contentPadding = PaddingValues(13.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WaterDrop,
-                        contentDescription = null,
-                        tint = fitness.waterCyan,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Water",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = fitness.waterCyan
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (uiState.todayHydrationMl > 0) {
-                        Surface(
-                            onClick = { onAddWater(-smallStepMl) },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.size(26.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(22.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Remove,
-                                    contentDescription = "Subtract water",
-                                    modifier = Modifier.size(14.dp)
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
+                                contentDescription = null,
+                                tint = fitness.workoutBlue,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Steps",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = fitness.workoutBlue,
+                                maxLines = 1
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Surface(
+                                onClick = onEditSteps,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.size(22.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.EditNote,
+                                        contentDescription = "Edit steps",
+                                        modifier = Modifier.size(13.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { onAddSteps(500) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = fitness.workoutBlue.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "+500",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fitness.workoutBlue,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
                         }
                     }
-                    Surface(
-                        onClick = { onAddWater(smallStepMl) },
-                        shape = RoundedCornerShape(999.dp),
-                        color = fitness.waterCyan.copy(alpha = 0.16f)
-                    ) {
+
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = String.format(Locale.getDefault(), "%,d", uiState.todaySteps),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "/ $goalStepsLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 2.dp),
+                                maxLines = 1
+                            )
+                        }
                         Text(
-                            text = smallLabel,
+                            text = if (isStepAutoTracking) "Auto • $distLabel • $stepPct%" else "$distLabel • $stepPct%",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = fitness.waterCyan,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { animatedStepProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = fitness.workoutBlue,
+                            trackColor = fitness.workoutBlue.copy(alpha = 0.16f),
+                            strokeCap = StrokeCap.Round
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = UnitConverter.formatWater(uiState.todayHydrationMl, uiState.unitSystem),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Text(
-                text = "/ ${UnitConverter.formatWater(uiState.effectiveWaterMl, uiState.unitSystem)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            LinearProgressIndicator(
-                progress = { waterProgress },
+            BodyCard(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(999.dp)),
-                color = fitness.waterCyan,
-                trackColor = fitness.waterCyan.copy(alpha = 0.16f),
-                strokeCap = StrokeCap.Round
-            )
+                    .weight(1f)
+                    .height(cardHeight),
+                onClick = onOpenActivityHistory,
+                contentPadding = PaddingValues(13.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(22.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = fitness.partialAmber,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Total Burn",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = fitness.partialAmber,
+                                maxLines = 1
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "History ›",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "$totalBurn",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "kcal",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 2.dp),
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            text = "Walk ${uiState.todayStepCalories} + Lift ${uiState.todayWorkoutCalories}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(fitness.partialAmber.copy(alpha = 0.16f))
+                        ) {
+                            if (walkShare > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(walkShare)
+                                        .fillMaxSize()
+                                        .background(fitness.partialAmber)
+                                )
+                            }
+                            if (liftShare > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(liftShare)
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.secondary)
+                                )
+                            }
+                            val remaining = (1f - walkShare - liftShare).coerceAtLeast(0f)
+                            if (remaining > 0f) {
+                                Spacer(modifier = Modifier.weight(remaining))
+                            }
+                        }
+                    }
+                }
+            }
         }
 
-        BodyCard(
-            modifier = Modifier.weight(1f),
-            onClick = onOpenBody,
-            contentPadding = PaddingValues(13.dp)
+        // Row 2: Water + Weight (identical height, top bar, hero band, and bottom visual slot)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            BodyCard(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(cardHeight),
+                contentPadding = PaddingValues(13.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MonitorWeight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Weight",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                if (weights.size >= 2) {
-                    val deltaVal = if (uiState.unitSystem == UnitSystem.METRIC) deltaKg else deltaKg * 2.20462
-                    val sign = if (deltaVal > 0.05) "+" else ""
-                    Text(
-                        text = "$sign${String.format(Locale.US, "%.1f", deltaVal)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (deltaKg <= 0) fitness.hitGreen else fitness.partialAmber
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(22.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WaterDrop,
+                                contentDescription = null,
+                                tint = fitness.waterCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Water",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = fitness.waterCyan,
+                                maxLines = 1
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (uiState.todayHydrationMl > 0) {
+                                Surface(
+                                    onClick = { onAddWater(-smallStepMl) },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Remove,
+                                            contentDescription = "Subtract water",
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
+                                onClick = { onAddWater(smallStepMl) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = fitness.waterCyan.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = smallLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fitness.waterCyan,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Column {
+                        Text(
+                            text = UnitConverter.formatWater(uiState.todayHydrationMl, uiState.unitSystem),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "/ ${UnitConverter.formatWater(uiState.effectiveWaterMl, uiState.unitSystem)} ($waterPct%)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { animatedWaterProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = fitness.waterCyan,
+                            trackColor = fitness.waterCyan.copy(alpha = 0.16f),
+                            strokeCap = StrokeCap.Round
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = UnitConverter.formatWeight(latestKg, uiState.unitSystem),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Text(
-                text = "Goal: ${UnitConverter.formatWeight(uiState.profile.goalWeightKg, uiState.unitSystem)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            WeightMiniSparkline(
-                values = weights.map { it.weightKg },
-                lineColor = fitness.hitGreen,
+            BodyCard(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(14.dp)
-            )
+                    .weight(1f)
+                    .height(cardHeight),
+                onClick = onOpenBody,
+                contentPadding = PaddingValues(13.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(22.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MonitorWeight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Weight",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        if (weights.size >= 2) {
+                            val deltaVal = if (uiState.unitSystem == UnitSystem.METRIC) deltaKg else deltaKg * 2.20462
+                            val arrow = when {
+                                deltaVal < -0.05 -> "↓ "
+                                deltaVal > 0.05 -> "↑ +"
+                                else -> ""
+                            }
+                            val deltaColor = if (deltaKg <= 0) fitness.hitGreen else fitness.partialAmber
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = deltaColor.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "$arrow${String.format(Locale.US, "%.1f", if (deltaVal < -0.05) -deltaVal else deltaVal)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = deltaColor,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Text(
+                                    text = "Track",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Column {
+                        Text(
+                            text = UnitConverter.formatWeight(latestKg, uiState.unitSystem),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Goal ${UnitConverter.formatWeight(uiState.profile.goalWeightKg, uiState.unitSystem)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    WeightMiniSparkline(
+                        values = weights.map { it.weightKg },
+                        lineColor = fitness.hitGreen,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp)
+                    )
+                }
+            }
+        }
+
+        if (canRequestStepPermission && hasStepSensor) {
+            Surface(
+                onClick = onRequestPermission,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Enable Auto Step Pedometer",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Text(
+                        text = "Enable",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
     }
 }

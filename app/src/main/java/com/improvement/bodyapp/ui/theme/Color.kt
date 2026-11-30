@@ -9,21 +9,21 @@ val OnEmeraldPrimaryLight = Color(0xFFFFFFFF)
 val EmeraldPrimaryContainerLight = Color(0xFF9DF7D4)
 val OnEmeraldPrimaryContainerLight = Color(0xFF002116)
 
-val EmeraldPrimaryDark = Color(0xFF6FE3BC)
-val OnEmeraldPrimaryDark = Color(0xFF003828)
-val EmeraldPrimaryContainerDark = Color(0xFF00513C)
-val OnEmeraldPrimaryContainerDark = Color(0xFF9DF7D4)
+val EmeraldPrimaryDark = Color(0xFF38BDF8)
+val OnEmeraldPrimaryDark = Color(0xFF031926)
+val EmeraldPrimaryContainerDark = Color(0xFF0C2E4A)
+val OnEmeraldPrimaryContainerDark = Color(0xFFBAE6FD)
 
-// Crisp Slate Secondary Palette
+// Crisp Slate / Soft Indigo Secondary Palette
 val SlateSecondaryLight = Color(0xFF476258)
 val OnSlateSecondaryLight = Color(0xFFFFFFFF)
 val SlateSecondaryContainerLight = Color(0xFFCDE9DD)
 val OnSlateSecondaryContainerLight = Color(0xFF072018)
 
-val SlateSecondaryDark = Color(0xFFB5CFC4)
-val OnSlateSecondaryDark = Color(0xFF1E352D)
-val SlateSecondaryContainerDark = Color(0xFF344C43)
-val OnSlateSecondaryContainerDark = Color(0xFFCDE9DD)
+val SlateSecondaryDark = Color(0xFF818CF8)
+val OnSlateSecondaryDark = Color(0xFF11153A)
+val SlateSecondaryContainerDark = Color(0xFF1F2752)
+val OnSlateSecondaryContainerDark = Color(0xFFE0E7FF)
 
 // Vibrant Coral / Amber Tertiary Palette (Energy & Nutrition)
 val CoralTertiaryLight = Color(0xFFB84C27)
@@ -31,10 +31,10 @@ val OnCoralTertiaryLight = Color(0xFFFFFFFF)
 val CoralTertiaryContainerLight = Color(0xFFFFDBD0)
 val OnCoralTertiaryContainerLight = Color(0xFF3B0D00)
 
-val CoralTertiaryDark = Color(0xFFFFB59D)
-val OnCoralTertiaryDark = Color(0xFF611C04)
-val CoralTertiaryContainerDark = Color(0xFF8E3312)
-val OnCoralTertiaryContainerDark = Color(0xFFFFDBD0)
+val CoralTertiaryDark = Color(0xFFFB7185)
+val OnCoralTertiaryDark = Color(0xFF3D0614)
+val CoralTertiaryContainerDark = Color(0xFF4C1121)
+val OnCoralTertiaryContainerDark = Color(0xFFFFE4E6)
 
 // Error Palette
 val ErrorLight = Color(0xFFBA1A1A)
@@ -62,20 +62,20 @@ val SurfaceContainerHighestLight = Color(0xFFD9E0DC)
 val OutlineLight = Color(0xFF6A7570)
 val OutlineVariantLight = Color(0xFFC8D2CD)
 
-// Crisp Athletic Neutrals (Dark) — WCAG AA+ surface separation & borders
-val BackgroundDark = Color(0xFF0B100E)
-val OnBackgroundDark = Color(0xFFE5EAE7)
-val SurfaceDark = Color(0xFF0B100E)
-val OnSurfaceDark = Color(0xFFE5EAE7)
-val SurfaceVariantDark = Color(0xFF39443F)
-val OnSurfaceVariantDark = Color(0xFFC4CEC9)
-val SurfaceContainerLowestDark = Color(0xFF121815)
-val SurfaceContainerLowDark = Color(0xFF161D19)
-val SurfaceContainerDark = Color(0xFF1D2521)
-val SurfaceContainerHighDark = Color(0xFF252E29)
-val SurfaceContainerHighestDark = Color(0xFF2F3934)
-val OutlineDark = Color(0xFF89948E)
-val OutlineVariantDark = Color(0xFF2D3833)
+// Glacier Sky & Deep Navy Neutrals (Dark) — WCAG AA+ surface separation & borders
+val BackgroundDark = Color(0xFF070B12)
+val OnBackgroundDark = Color(0xFFF8FAFC)
+val SurfaceDark = Color(0xFF070B12)
+val OnSurfaceDark = Color(0xFFF8FAFC)
+val SurfaceVariantDark = Color(0xFF1B263B)
+val OnSurfaceVariantDark = Color(0xFF8FA2BE)
+val SurfaceContainerLowestDark = Color(0xFF0B111C)
+val SurfaceContainerLowDark = Color(0xFF0F1623)
+val SurfaceContainerDark = Color(0xFF141D2E)
+val SurfaceContainerHighDark = Color(0xFF1A2538)
+val SurfaceContainerHighestDark = Color(0xFF223047)
+val OutlineDark = Color(0xFF475569)
+val OutlineVariantDark = Color(0xFF1B263B)
 
 // Rose / Pink Mode Palette
 val RosePinkPrimary = Color(0xFFC2185B)
@@ -144,15 +144,15 @@ val LightFitnessPalette = FitnessColorPalette(
 )
 
 val DarkFitnessPalette = FitnessColorPalette(
-    hitGreen = Color(0xFF4ADE80),
-    partialAmber = Color(0xFFFBBF24),
-    overRed = Color(0xFFF87171),
-    workoutBlue = Color(0xFF60A5FA),
-    proteinColor = Color(0xFFFB7185),
-    carbsColor = Color(0xFFFBBF24),
-    fatColor = Color(0xFFA78BFA),
-    waterCyan = Color(0xFF22D3EE),
-    prGold = Color(0xFFFACC15)
+    hitGreen = Color(0xFF38BDF8),
+    partialAmber = Color(0xFFFB7185),
+    overRed = Color(0xFFF43F5E),
+    workoutBlue = Color(0xFF38BDF8),
+    proteinColor = Color(0xFF38BDF8),
+    carbsColor = Color(0xFF818CF8),
+    fatColor = Color(0xFFFB7185),
+    waterCyan = Color(0xFF818CF8),
+    prGold = Color(0xFFFBBF24)
 )
 
 val PinkFitnessPalette = FitnessColorPalette(

@@ -128,13 +128,13 @@ fun CalorieRingProgress(
     val ringColor = when {
         consumed == 0 -> MaterialTheme.colorScheme.primary
         consumed > (safeTarget * 1.1).roundToInt() -> fitness.overRed
-        consumed >= (safeTarget * 0.9).roundToInt() -> fitness.hitGreen
+        consumed >= (safeTarget * 0.9).roundToInt() -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.primary
     }
     val ringSecondary = when {
         consumed > (safeTarget * 1.1).roundToInt() -> fitness.partialAmber
-        consumed >= (safeTarget * 0.9).roundToInt() -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.tertiary
+        consumed >= (safeTarget * 0.9).roundToInt() -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.secondary
     }
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val diff = safeTarget - consumed

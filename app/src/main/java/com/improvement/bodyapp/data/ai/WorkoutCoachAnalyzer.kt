@@ -37,7 +37,7 @@ class WorkoutCoachAnalyzer {
                 todaySteps = todaySteps,
                 stepCalories = stepCalories,
                 unitSystem = unitSystem,
-                errorNote = "Smart Local Coach active — add a DeepSeek API key in Body → Settings for AI coaching."
+                errorNote = "Smart Local Coach active — add an AI API key in Body → Settings for AI coaching."
             )
         }
 
@@ -99,7 +99,7 @@ class WorkoutCoachAnalyzer {
                         todaySteps = todaySteps,
                         stepCalories = stepCalories,
                         unitSystem = unitSystem,
-                        errorNote = "DeepSeek returned HTTP ${response.code} — showing Smart Local Coach."
+                        errorNote = "AI service returned HTTP ${response.code} — showing Smart Local Coach."
                     )
                 }
             }
@@ -112,7 +112,7 @@ class WorkoutCoachAnalyzer {
             todaySteps = todaySteps,
             stepCalories = stepCalories,
             unitSystem = unitSystem,
-            errorNote = "DeepSeek unavailable (HTTP $lastHttpCode) — showing Smart Local Coach."
+            errorNote = "AI service unavailable (HTTP $lastHttpCode) — showing Smart Local Coach."
         )
     }
 

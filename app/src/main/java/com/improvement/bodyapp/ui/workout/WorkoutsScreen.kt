@@ -44,6 +44,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -60,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +73,7 @@ import com.improvement.bodyapp.data.local.ExerciseTemplateEntity
 import com.improvement.bodyapp.data.local.WorkoutDayEntity
 import com.improvement.bodyapp.data.local.WorkoutPlanEntity
 import com.improvement.bodyapp.domain.CalendarUtils
+import com.improvement.bodyapp.domain.MuscleVolumeSummary
 import com.improvement.bodyapp.domain.Sex
 import com.improvement.bodyapp.domain.SplitType
 import com.improvement.bodyapp.domain.ThemeMode
@@ -401,6 +404,12 @@ fun WorkoutsScreen(
             }
         }
 
+        if (uiState.weeklyMuscleVolume.isNotEmpty()) {
+            item {
+                WeeklyMuscleVolumeCard(volumes = uiState.weeklyMuscleVolume)
+            }
+        }
+
         item { Spacer(modifier = Modifier.height(12.dp)) }
     }
 
@@ -506,6 +515,115 @@ fun WorkoutsScreen(
 }
 
 @Composable
+private fun WeeklyMuscleVolumeCard(
+    volumes: List<MuscleVolumeSummary>
+) {
+    val fitness = MaterialTheme.fitnessColors
+    val totalSets = volumes.sumOf { it.completedSets }
+    val mostLagging = volumes.filter { it.isLagging }
+        .maxByOrNull { it.targetSets - it.completedSets }
+
+    BodyCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "Weekly Muscle Volume",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Last 7 days hard sets vs hypertrophy target",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+            ) {
+                Text(
+                    text = "$totalSets sets",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            volumes.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    pair.forEach { item ->
+                        val ratio = (item.completedSets.toFloat() / item.targetSets.coerceAtLeast(1).toFloat())
+                            .coerceIn(0f, 1f)
+                        val barColor = when {
+                            item.isLagging && totalSets > 0 -> fitness.partialAmber
+                            item.muscleGroup == "Glutes" || item.muscleGroup == "Shoulders" -> MaterialTheme.colorScheme.secondary
+                            else -> MaterialTheme.colorScheme.primary
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = item.muscleGroup,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (item.isLagging && totalSets > 0) fitness.partialAmber else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${item.completedSets} / ${item.targetSets}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { ratio },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(999.dp)),
+                                color = barColor,
+                                trackColor = barColor.copy(alpha = 0.16f),
+                                strokeCap = StrokeCap.Round
+                            )
+                        }
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        if (totalSets > 0 && mostLagging != null) {
+            val needed = (mostLagging.targetSets - mostLagging.completedSets).coerceAtLeast(1)
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Tip: Add $needed ${mostLagging.muscleGroup.lowercase()} sets this week to stay balanced.",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = fitness.partialAmber
+            )
+        }
+    }
+}
+
+@Composable
 private fun SelectedDayHeroBanner(
     dayWithExercises: WorkoutDayWithExercises,
     themeMode: ThemeMode,
@@ -519,8 +637,16 @@ private fun SelectedDayHeroBanner(
         ThemeMode.DARK -> darkHeroGradientBrush()
         ThemeMode.LIGHT -> lightHeroGradientBrush()
     }
-    val ctaContainer = if (isPink) Color.White else Color(0xFF22C55E)
-    val ctaText = if (isPink) Color(0xFFBE185D) else Color(0xFF052E16)
+    val ctaContainer = when (themeMode) {
+        ThemeMode.PINK -> Color.White
+        ThemeMode.DARK -> Color(0xFF38BDF8)
+        ThemeMode.LIGHT -> Color(0xFF22C55E)
+    }
+    val ctaText = when (themeMode) {
+        ThemeMode.PINK -> Color(0xFFBE185D)
+        ThemeMode.DARK -> Color(0xFF031926)
+        ThemeMode.LIGHT -> Color(0xFF052E16)
+    }
     val day = dayWithExercises.day
 
     Surface(
@@ -528,7 +654,11 @@ private fun SelectedDayHeroBanner(
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(
             1.dp,
-            if (isPink) Color(0xFFF472B6).copy(alpha = 0.6f) else Color(0xFF22C55E).copy(alpha = 0.35f)
+            when (themeMode) {
+                ThemeMode.PINK -> Color(0xFFF472B6).copy(alpha = 0.6f)
+                ThemeMode.DARK -> Color(0xFF38BDF8).copy(alpha = 0.42f)
+                ThemeMode.LIGHT -> Color(0xFF22C55E).copy(alpha = 0.35f)
+            }
         )
     ) {
         Box(

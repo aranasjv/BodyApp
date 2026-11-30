@@ -137,7 +137,7 @@ enum class AppDestinations(
 ) {
     TODAY("Today", Icons.Rounded.Today),
     WORKOUTS("Workouts", Icons.Rounded.FitnessCenter),
-    CALENDAR("Calendar", Icons.Rounded.CalendarMonth),
+    CALENDAR("Activity", Icons.Rounded.CalendarMonth),
     FOOD("Food", Icons.Rounded.Restaurant),
     BODY("Body", Icons.Rounded.MonitorWeight),
 }
@@ -149,6 +149,7 @@ fun BodyAppShell(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.TODAY) }
+    var openActivityHistoryTab by rememberSaveable { mutableStateOf(false) }
     var isWorkoutMinimized by rememberSaveable { mutableStateOf(false) }
 
     val stepTracker = remember(context) { StepCounterTracker(context) }
@@ -311,6 +312,10 @@ fun BodyAppShell(
                                 onSetSteps = { steps -> viewModel.setTodaySteps(steps) },
                                 onCycleTheme = { viewModel.cycleThemeMode() },
                                 onRefreshCoach = { viewModel.refreshWorkoutCoach(forceRemote = true) },
+                                onOpenActivityHistory = {
+                                    openActivityHistoryTab = true
+                                    currentDestination = AppDestinations.CALENDAR
+                                },
                                 onStartWorkout = { day ->
                                     viewModel.startWorkoutFromDay(day, uiState.todayEpochDay)
                                 },
@@ -347,6 +352,16 @@ fun BodyAppShell(
                             AppDestinations.CALENDAR -> CalendarScreen(
                                 uiState = uiState,
                                 viewModel = viewModel,
+                                hasStepSensor = hasStepSensor,
+                                isStepAutoTracking = isStepAutoTracking,
+                                canRequestStepPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasActivityPermission,
+                                onRequestStepPermission = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        activityPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                                    }
+                                },
+                                initialShowActivityHistory = openActivityHistoryTab,
+                                onConsumedInitialSection = { openActivityHistoryTab = false },
                                 onOpenFoodScanForDate = { epochDay ->
                                     calendarMealChoiceEpochDay = epochDay
                                 },
@@ -624,7 +639,7 @@ private fun CalendarMealEntryChoiceDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Scan a food photo with DeepSeek Vision AI or enter nutrition details manually.",
+                    text = "Scan a food photo with AI or enter nutrition details manually.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

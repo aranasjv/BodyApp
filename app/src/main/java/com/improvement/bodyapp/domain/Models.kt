@@ -65,6 +65,12 @@ enum class DailyHitState {
     OVER_TARGET
 }
 
+enum class ExerciseEffort(val label: String) {
+    EASY("Easy"),
+    SOLID("Solid"),
+    NEAR_MAX("Near Max")
+}
+
 data class FoodItemEstimate(
     val name: String,
     val portion: String,
@@ -150,7 +156,8 @@ data class ActiveExerciseUi(
     val targetReps: String,
     val restSeconds: Int,
     val historyHint: ExerciseHistoryHint?,
-    val sets: List<ActiveSetUi>
+    val sets: List<ActiveSetUi>,
+    val effort: ExerciseEffort? = null
 )
 
 data class ActiveWorkoutState(

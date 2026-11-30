@@ -6,7 +6,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -57,11 +59,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.improvement.bodyapp.data.local.MealLogEntity
+import com.improvement.bodyapp.domain.AdaptiveCalorieRecommendation
 import com.improvement.bodyapp.domain.AnalysisSource
 import com.improvement.bodyapp.domain.MealType
+import com.improvement.bodyapp.domain.ProteinPacingSummary
+import com.improvement.bodyapp.domain.UnitSystem
 import com.improvement.bodyapp.ui.BodyAppUiState
 import com.improvement.bodyapp.ui.BodyAppViewModel
 import com.improvement.bodyapp.ui.components.BodyCard
@@ -77,6 +83,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -162,6 +169,18 @@ fun FoodScreen(
         }
 
         item {
+            ProteinPacingCard(pacing = uiState.proteinPacing)
+        }
+
+        item {
+            WeeklyAdaptiveCalorieCard(
+                recommendation = uiState.adaptiveCalorieCheckIn,
+                unitSystem = uiState.unitSystem,
+                onApplyTarget = { kcal -> viewModel.applyAdaptiveCalorieTarget(kcal) }
+            )
+        }
+
+        item {
             FoodActionBar(
                 onTakePhoto = ::launchCamera,
                 onPickGallery = ::launchGallery,
@@ -180,20 +199,65 @@ fun FoodScreen(
             )
         }
 
-        if (uiState.favoriteMeals.isNotEmpty()) {
+        val yesterdayHighlight = uiState.yesterdaysMeals.firstOrNull()
+        if (yesterdayHighlight != null || uiState.favoriteMeals.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader(title = "Favorites • Quick Re-log")
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(uiState.favoriteMeals, key = { "fav_${it.id}" }) { favMeal ->
-                            FavoriteMealCard(
-                                meal = favMeal,
-                                onRelog = {
-                                    viewModel.relogMeal(favMeal, uiState.selectedFoodDateEpochDay)
+                    if (yesterdayHighlight != null) {
+                        Surface(
+                            onClick = { viewModel.relogMeal(yesterdayHighlight, uiState.selectedFoodDateEpochDay) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Replay,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Repeat Yesterday: ${yesterdayHighlight.title} (${yesterdayHighlight.calories} kcal)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                            )
+                                Text(
+                                    text = "+ Log",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                    }
+                    if (uiState.favoriteMeals.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(uiState.favoriteMeals, key = { "fav_${it.id}" }) { favMeal ->
+                                FavoriteMealCard(
+                                    meal = favMeal,
+                                    onRelog = {
+                                        viewModel.relogMeal(favMeal, uiState.selectedFoodDateEpochDay)
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -355,7 +419,7 @@ private fun DeepseekSetupBanner(onNavigateToSettings: () -> Unit) {
                     color = MaterialTheme.colorScheme.onTertiaryContainer
                 )
                 Text(
-                    text = "Add your DeepSeek API key from platform.deepseek.com in Body → Settings for real food macro scans.",
+                    text = "Add your AI API key in Body → Settings for real food photo macro scans.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer
                 )
@@ -551,8 +615,8 @@ private fun MealLogCard(
 
     val fitness = MaterialTheme.fitnessColors
     val (sourceLabel, sourceColor) = when (source) {
-        AnalysisSource.DEEPSEEK -> "DeepSeek AI" to MaterialTheme.colorScheme.primary
-        AnalysisSource.GEMINI -> "Gemini AI" to MaterialTheme.colorScheme.primary
+        AnalysisSource.DEEPSEEK -> "AI Scan" to MaterialTheme.colorScheme.primary
+        AnalysisSource.GEMINI -> "AI Scan" to MaterialTheme.colorScheme.primary
         AnalysisSource.DEMO -> "Demo" to fitness.partialAmber
         AnalysisSource.MANUAL -> "Manual" to MaterialTheme.colorScheme.secondary
     }
@@ -684,6 +748,269 @@ private fun MacroChip(label: String, color: Color) {
             fontWeight = FontWeight.Bold,
             color = color,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun WeeklyAdaptiveCalorieCard(
+    recommendation: AdaptiveCalorieRecommendation,
+    unitSystem: UnitSystem,
+    onApplyTarget: (Int) -> Unit
+) {
+    val fitness = MaterialTheme.fitnessColors
+    val paceDisplay = if (unitSystem == UnitSystem.METRIC) {
+        recommendation.weeklyWeightPaceKg
+    } else {
+        recommendation.weeklyWeightPaceKg * 2.20462
+    }
+    val paceUnit = if (unitSystem == UnitSystem.METRIC) "kg" else "lb"
+    val paceText = when {
+        abs(paceDisplay) < 0.05 -> "0.0 $paceUnit"
+        paceDisplay < 0 -> "↓ ${String.format(Locale.US, "%.2f", abs(paceDisplay))} $paceUnit"
+        else -> "↑ +${String.format(Locale.US, "%.2f", paceDisplay)} $paceUnit"
+    }
+
+    BodyCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Weekly Adaptive Check-In",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "AI Coach",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AdaptiveStatBox(
+                label = "7D INTAKE",
+                value = if (recommendation.avg7dIntake > 0) "${recommendation.avg7dIntake}" else "—",
+                valueColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            AdaptiveStatBox(
+                label = "7D BURN",
+                value = "${recommendation.avg7dActiveBurn} kcal",
+                valueColor = fitness.partialAmber,
+                modifier = Modifier.weight(1f)
+            )
+            AdaptiveStatBox(
+                label = "PACE",
+                value = paceText,
+                valueColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = recommendation.headline,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = recommendation.guidance,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (recommendation.deltaCalories != 0) {
+            Button(
+                onClick = { onApplyTarget(recommendation.recommendedCalories) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = "Update Target to ${recommendation.recommendedCalories} kcal",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        } else {
+            FilledTonalButton(
+                onClick = { onApplyTarget(recommendation.currentTargetCalories) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = "Keep ${recommendation.currentTargetCalories} kcal Target ✓",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveStatBox(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = valueColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProteinPacingCard(
+    pacing: ProteinPacingSummary
+) {
+    val fitness = MaterialTheme.fitnessColors
+    BodyCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Protein Pacing",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+            ) {
+                Text(
+                    text = "${pacing.totalProteinG.roundToInt()} / ${pacing.targetProteinG}g",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            pacing.slots.forEach { slot ->
+                val shortLabel = when (slot.mealType) {
+                    MealType.BREAKFAST -> "Bfast"
+                    MealType.LUNCH -> "Lunch"
+                    MealType.SNACK -> "Snack"
+                    MealType.DINNER -> "Dinner"
+                }
+                val accent = if (slot.isHit) fitness.hitGreen else fitness.partialAmber
+                val container = if (slot.isHit) {
+                    fitness.hitGreen.copy(alpha = 0.12f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                }
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = container,
+                    border = if (slot.isHit) BorderStroke(1.dp, fitness.hitGreen.copy(alpha = 0.35f)) else null
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "${slot.currentG.roundToInt()}g",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (slot.isHit) fitness.hitGreen else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (slot.isHit) "Hit ✓" else "/ ${slot.targetG}g",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = accent,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Spacing ~25–45g protein across 4 meals boosts muscle retention and satiety.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

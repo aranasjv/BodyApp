@@ -42,9 +42,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +65,7 @@ import com.improvement.bodyapp.domain.UnitSystem
 import com.improvement.bodyapp.domain.WorkoutSessionWithSets
 import com.improvement.bodyapp.ui.BodyAppUiState
 import com.improvement.bodyapp.ui.BodyAppViewModel
+import com.improvement.bodyapp.ui.activity.ActivityHistoryContent
 import com.improvement.bodyapp.ui.components.BodyCard
 import com.improvement.bodyapp.ui.components.HitStatusBadge
 import com.improvement.bodyapp.ui.components.LocalMealPhoto
@@ -79,10 +82,45 @@ import kotlin.math.roundToInt
 fun CalendarScreen(
     uiState: BodyAppUiState,
     viewModel: BodyAppViewModel,
+    hasStepSensor: Boolean,
+    isStepAutoTracking: Boolean,
+    canRequestStepPermission: Boolean,
+    onRequestStepPermission: () -> Unit,
+    initialShowActivityHistory: Boolean = false,
+    onConsumedInitialSection: () -> Unit = {},
     onOpenFoodScanForDate: (Long) -> Unit,
     onStartWorkoutForDate: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showActivityHistory by rememberSaveable { mutableStateOf(initialShowActivityHistory) }
+    LaunchedEffect(initialShowActivityHistory) {
+        if (initialShowActivityHistory) {
+            showActivityHistory = true
+            onConsumedInitialSection()
+        }
+    }
+
+    if (showActivityHistory) {
+        ActivityHistoryContent(
+            uiState = uiState,
+            hasStepSensor = hasStepSensor,
+            isStepAutoTracking = isStepAutoTracking,
+            canRequestStepPermission = canRequestStepPermission,
+            onRequestStepPermission = onRequestStepPermission,
+            onAddSteps = { delta -> viewModel.addManualSteps(delta) },
+            onSetSteps = { steps -> viewModel.setTodaySteps(steps) },
+            onSaveStepGoal = { goal -> viewModel.saveStepGoal(goal) },
+            modifier = modifier,
+            topHeaderSlot = {
+                CalendarActivitySectionSwitcher(
+                    showActivityHistory = true,
+                    onSelectHistory = { showActivityHistory = it }
+                )
+            }
+        )
+        return
+    }
+
     val monthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
     val selectedDateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault()) }
 
@@ -96,9 +134,15 @@ fun CalendarScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            CalendarActivitySectionSwitcher(
+                showActivityHistory = false,
+                onSelectHistory = { showActivityHistory = it }
+            )
+        }
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -666,5 +710,63 @@ private fun CalendarMealCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CalendarActivitySectionSwitcher(
+    showActivityHistory: Boolean,
+    onSelectHistory: (Boolean) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            SectionSwitchChip(
+                label = "Calendar",
+                selected = !showActivityHistory,
+                onClick = { onSelectHistory(false) },
+                modifier = Modifier.weight(1f)
+            )
+            SectionSwitchChip(
+                label = "Activity & Burn",
+                selected = showActivityHistory,
+                onClick = { onSelectHistory(true) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionSwitchChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp)
+        )
     }
 }

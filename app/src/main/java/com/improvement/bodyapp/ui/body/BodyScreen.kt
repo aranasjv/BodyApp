@@ -87,6 +87,7 @@ import com.improvement.bodyapp.ui.theme.EmeraldPrimaryLight
 import com.improvement.bodyapp.ui.theme.FitnessColors
 import com.improvement.bodyapp.ui.theme.RosePinkPrimary
 import com.improvement.bodyapp.ui.theme.SurfaceContainerLowDark
+import com.improvement.bodyapp.ui.theme.fitnessColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -100,59 +101,145 @@ fun BodyScreen(
     viewModel: BodyAppViewModel,
     modifier: Modifier = Modifier
 ) {
+    var selectedSection by rememberSaveable { mutableIntStateOf(0) }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column {
-                Text(
-                    text = "Body & Targets",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Stats, auto-calculated nutrition targets, weight trend, and AI setup",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column {
+                    Text(
+                        text = "Body & Physique",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Recovery, measurements, private photos, targets, and settings",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                BodySectionSwitcher(
+                    selectedIndex = selectedSection,
+                    onSelect = { selectedSection = it }
                 )
             }
         }
 
-        item {
-            BodyStatsFormCard(
-                uiState = uiState,
-                onSaveProfile = viewModel::updateProfile
-            )
-        }
+        when (selectedSection) {
+            0 -> {
+                item {
+                    MorningRecoveryCard(
+                        todayRecovery = uiState.todayRecovery,
+                        onSaveRecovery = viewModel::saveTodayRecovery
+                    )
+                }
+                item {
+                    BodyStatsFormCard(
+                        uiState = uiState,
+                        onSaveProfile = viewModel::updateProfile
+                    )
+                }
+                item {
+                    AutoTargetsCard(
+                        uiState = uiState,
+                        onUpdateProfile = viewModel::updateProfile
+                    )
+                }
+            }
 
-        item {
-            AutoTargetsCard(
-                uiState = uiState,
-                onUpdateProfile = viewModel::updateProfile
-            )
-        }
+            1 -> {
+                item {
+                    PhysiqueHubContent(
+                        uiState = uiState,
+                        onLogWeight = { kg -> viewModel.logBodyWeight(kg) },
+                        onLogMeasurement = viewModel::logBodyMeasurement,
+                        onDeleteMeasurement = viewModel::deleteBodyMeasurement,
+                        onCreateCaptureUri = viewModel::createCameraCaptureUri,
+                        onAddProgressPhoto = viewModel::addProgressPhoto,
+                        onDeleteProgressPhoto = viewModel::deleteProgressPhoto
+                    )
+                }
+                item {
+                    WeightCheckInAndChartCard(
+                        uiState = uiState,
+                        onLogWeight = { kg -> viewModel.logBodyWeight(kg) },
+                        onDeleteWeight = viewModel::deleteWeightLog
+                    )
+                }
+            }
 
-        item {
-            WeightCheckInAndChartCard(
-                uiState = uiState,
-                onLogWeight = { kg -> viewModel.logBodyWeight(kg) },
-                onDeleteWeight = viewModel::deleteWeightLog
-            )
-        }
-
-        item {
-            AppSettingsCard(
-                uiState = uiState,
-                onSetThemeMode = viewModel::setThemeMode,
-                onSetUnitSystem = viewModel::setUnitSystem,
-                onSaveDeepseekSettings = viewModel::saveDeepseekSettings,
-                onTestDeepseekApiKey = viewModel::testDeepseekApiKey
-            )
+            else -> {
+                item {
+                    ProfileSwitcherAndBackupCard(
+                        uiState = uiState,
+                        onSwitchProfile = viewModel::switchProfileSlot,
+                        onExportBackup = viewModel::exportBackupToUri,
+                        onRestoreBackup = viewModel::restoreBackupFromUri
+                    )
+                }
+                item {
+                    SmartNudgesCard(
+                        settings = uiState.nudgeSettings,
+                        onUpdate = viewModel::updateNudgeSettings
+                    )
+                }
+                item {
+                    AppSettingsCard(
+                        uiState = uiState,
+                        onSetThemeMode = viewModel::setThemeMode,
+                        onSetUnitSystem = viewModel::setUnitSystem,
+                        onSaveDeepseekSettings = viewModel::saveDeepseekSettings,
+                        onTestDeepseekApiKey = viewModel::testDeepseekApiKey
+                    )
+                }
+            }
         }
 
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun BodySectionSwitcher(
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    val titles = listOf("Overview", "Physique", "Settings")
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            titles.forEachIndexed { idx, label ->
+                val selected = selectedIndex == idx
+                Surface(
+                    onClick = { onSelect(idx) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -814,7 +901,7 @@ private fun WeightTrendChart(
     val ySpan = max(0.5, yMax - yMin)
 
     val lineColor = MaterialTheme.colorScheme.primary
-    val goalColor = FitnessColors.HitGreen
+    val goalColor = MaterialTheme.fitnessColors.hitGreen
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     val dotCenterColor = MaterialTheme.colorScheme.surface
 

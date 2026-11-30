@@ -137,7 +137,7 @@ fun FoodScanSheet(
                                 strokeWidth = 2.5.dp
                             )
                             Text(
-                                text = "Analyzing food with DeepSeek Vision AI...",
+                                text = "Analyzing food with AI...",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -323,7 +323,7 @@ private fun AnalysisStatusBanner(
                     )
                     Text(
                         text = analysis.confidenceNote.ifBlank {
-                            "Demo estimate — add your DeepSeek API key for real food scans."
+                            "Demo estimate — add your AI API key in Body → Settings for real food scans."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
@@ -352,7 +352,7 @@ private fun AnalysisStatusBanner(
                         tint = FitnessColors.HitGreen
                     )
                     Text(
-                        text = analysis.confidenceNote.ifBlank { "Analyzed with DeepSeek Vision AI" },
+                        text = analysis.confidenceNote.ifBlank { "Analyzed with AI" },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
