@@ -137,7 +137,7 @@ fun FoodScanSheet(
                                 strokeWidth = 2.5.dp
                             )
                             Text(
-                                text = "Analyzing food with Gemini AI...",
+                                text = "Analyzing food with DeepSeek Vision AI...",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -323,19 +323,19 @@ private fun AnalysisStatusBanner(
                     )
                     Text(
                         text = analysis.confidenceNote.ifBlank {
-                            "Demo estimate — add your free Gemini API key for real food scans."
+                            "Demo estimate — add your DeepSeek API key for real food scans."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = onAddFreeKey) {
-                        Text("Add Free Key")
+                        Text("Add Key")
                     }
                 }
             }
         }
 
-        analysis.source == AnalysisSource.GEMINI -> {
+        analysis.source == AnalysisSource.DEEPSEEK || analysis.source == AnalysisSource.GEMINI -> {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -352,7 +352,7 @@ private fun AnalysisStatusBanner(
                         tint = FitnessColors.HitGreen
                     )
                     Text(
-                        text = analysis.confidenceNote.ifBlank { "Analyzed with Gemini Vision AI" },
+                        text = analysis.confidenceNote.ifBlank { "Analyzed with DeepSeek Vision AI" },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )

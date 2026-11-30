@@ -11,6 +11,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.improvement.bodyapp.BodyAppApplication
 import com.improvement.bodyapp.data.ai.FoodAnalysisParser
 import com.improvement.bodyapp.data.ai.FoodPhotoAnalyzer
+import com.improvement.bodyapp.data.ai.WorkoutCoachParser
+import com.improvement.bodyapp.data.food.PlannedPhMeal
 import com.improvement.bodyapp.data.local.ExerciseTemplateEntity
 import com.improvement.bodyapp.data.local.HydrationLogEntity
 import com.improvement.bodyapp.data.local.LoggedSetEntity
@@ -33,8 +35,11 @@ import com.improvement.bodyapp.domain.MealType
 import com.improvement.bodyapp.domain.NutritionTargetCalculator
 import com.improvement.bodyapp.domain.RecommendedTargets
 import com.improvement.bodyapp.domain.SplitType
+import com.improvement.bodyapp.domain.StepCalorieCalculator
+import com.improvement.bodyapp.domain.ThemeMode
 import com.improvement.bodyapp.domain.UnitSystem
 import com.improvement.bodyapp.domain.WorkoutCalculator
+import com.improvement.bodyapp.domain.WorkoutCoachInsight
 import com.improvement.bodyapp.domain.WorkoutDayWithExercises
 import com.improvement.bodyapp.domain.WorkoutPlanWithDays
 import com.improvement.bodyapp.domain.WorkoutSessionWithSets
@@ -90,11 +95,19 @@ data class BodyAppUiState(
     val favoriteMeals: List<MealLogEntity> = emptyList(),
     val foodScanState: FoodScanUiState = FoodScanUiState(),
     val weightLogs: List<WeightLogEntity> = emptyList(),
-    val geminiApiKey: String = "",
-    val hasGeminiApiKey: Boolean = false,
-    val geminiModel: String = FoodPhotoAnalyzer.DEFAULT_MODEL,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val deepseekApiKey: String = "",
+    val hasDeepseekApiKey: Boolean = false,
+    val deepseekModel: String = FoodPhotoAnalyzer.DEFAULT_MODEL,
     val apiKeyTestMessage: String? = null,
     val isTestingApiKey: Boolean = false,
+    val todaySteps: Int = 0,
+    val stepGoal: Int = StepCalorieCalculator.DEFAULT_STEP_GOAL,
+    val todayStepCalories: Int = 0,
+    val todayStepDistanceKm: Double = 0.0,
+    val coachInsight: WorkoutCoachInsight? = null,
+    val isLoadingCoach: Boolean = false,
+    val recentSessions: List<WorkoutSessionWithSets> = emptyList(),
     val snackbarMessage: String? = null
 )
 
@@ -128,8 +141,17 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
     private val apiKeyTestMessage = MutableStateFlow<String?>(null)
     private val isTestingApiKey = MutableStateFlow(false)
     private val snackbarMessage = MutableStateFlow<String?>(null)
+    private val coachInsightFlow = MutableStateFlow<WorkoutCoachInsight?>(null)
+    private val isLoadingCoachFlow = MutableStateFlow(false)
 
     private var restTimerJob: Job? = null
+
+    private data class ExtrasSnapshot(
+        val dailyStepsByDay: Map<Long, Int>,
+        val stepGoal: Int,
+        val coachInsight: WorkoutCoachInsight?,
+        val isLoadingCoach: Boolean
+    )
 
     private data class DbSnapshot(
         val plans: List<WorkoutPlanWithDays>,
@@ -148,8 +170,9 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
         val foodDateEpochDay: Long,
         val activeWorkout: ActiveWorkoutState?,
         val foodScanState: FoodScanUiState,
-        val geminiApiKey: String,
-        val geminiModel: String,
+        val themeMode: ThemeMode,
+        val deepseekApiKey: String,
+        val deepseekModel: String,
         val apiKeyTestMessage: String?,
         val isTestingApiKey: Boolean,
         val snackbarMessage: String?
@@ -183,8 +206,9 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
         selectedFoodDateEpochDay,
         activeWorkoutState,
         foodScanState,
-        repository.geminiApiKey,
-        repository.geminiModel,
+        repository.themeMode,
+        repository.deepseekApiKey,
+        repository.deepseekModel,
         apiKeyTestMessage,
         isTestingApiKey,
         snackbarMessage
@@ -196,16 +220,31 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
             foodDateEpochDay = values[3] as Long,
             activeWorkout = values[4] as ActiveWorkoutState?,
             foodScanState = values[5] as FoodScanUiState,
-            geminiApiKey = values[6] as String,
-            geminiModel = values[7] as String,
-            apiKeyTestMessage = values[8] as String?,
-            isTestingApiKey = values[9] as Boolean,
-            snackbarMessage = values[10] as String?
+            themeMode = values[6] as ThemeMode,
+            deepseekApiKey = values[7] as String,
+            deepseekModel = values[8] as String,
+            apiKeyTestMessage = values[9] as String?,
+            isTestingApiKey = values[10] as Boolean,
+            snackbarMessage = values[11] as String?
         )
     }
 
-    val uiState: StateFlow<BodyAppUiState> = combine(dbSnapshotFlow, navAndPrefsFlow) { db, nav ->
-        buildUiState(db, nav)
+    private val extrasFlow = combine(
+        repository.dailyStepsByDay,
+        repository.stepGoal,
+        coachInsightFlow,
+        isLoadingCoachFlow
+    ) { stepsMap, stepGoal, coachInsight, isLoadingCoach ->
+        ExtrasSnapshot(
+            dailyStepsByDay = stepsMap,
+            stepGoal = stepGoal,
+            coachInsight = coachInsight,
+            isLoadingCoach = isLoadingCoach
+        )
+    }
+
+    val uiState: StateFlow<BodyAppUiState> = combine(dbSnapshotFlow, navAndPrefsFlow, extrasFlow) { db, nav, extras ->
+        buildUiState(db, nav, extras)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -218,7 +257,11 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun buildUiState(db: DbSnapshot, nav: NavigationAndPrefsSnapshot): BodyAppUiState {
+    private fun buildUiState(
+        db: DbSnapshot,
+        nav: NavigationAndPrefsSnapshot,
+        extras: ExtrasSnapshot
+    ): BodyAppUiState {
         val today = CalendarUtils.todayEpochDay()
         if (today != nav.todayEpochDay) {
             todayEpochDayFlow.value = today
@@ -311,6 +354,23 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
         val foodDateStatus = statusesByDay[nav.foodDateEpochDay]
             ?: evaluateDay(nav.foodDateEpochDay)
 
+        val todaySteps = extras.dailyStepsByDay[today] ?: 0
+        val stepSummary = StepCalorieCalculator.calculate(
+            steps = todaySteps,
+            weightKg = profile.currentWeightKg,
+            heightCm = profile.heightCm,
+            goalSteps = extras.stepGoal
+        )
+        val resolvedCoach = extras.coachInsight ?: WorkoutCoachParser.buildLocalCoachInsight(
+            sessions = db.sessions,
+            todaysScheduledDay = todaysScheduledDay,
+            activePlan = activePlan,
+            todaySteps = stepSummary.steps,
+            stepCalories = stepSummary.caloriesBurned,
+            unitSystem = unitSystem
+        )
+        val recentSessions = db.sessions.sortedByDescending { it.session.completedAtMillis }.take(5)
+
         return BodyAppUiState(
             todayEpochDay = today,
             profile = profile,
@@ -348,11 +408,19 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
             favoriteMeals = db.favoriteMeals,
             foodScanState = nav.foodScanState,
             weightLogs = db.weightLogs,
-            geminiApiKey = nav.geminiApiKey,
-            hasGeminiApiKey = nav.geminiApiKey.isNotBlank(),
-            geminiModel = nav.geminiModel,
+            themeMode = nav.themeMode,
+            deepseekApiKey = nav.deepseekApiKey,
+            hasDeepseekApiKey = nav.deepseekApiKey.isNotBlank(),
+            deepseekModel = nav.deepseekModel,
             apiKeyTestMessage = nav.apiKeyTestMessage,
             isTestingApiKey = nav.isTestingApiKey,
+            todaySteps = stepSummary.steps,
+            stepGoal = stepSummary.goalSteps,
+            todayStepCalories = stepSummary.caloriesBurned,
+            todayStepDistanceKm = stepSummary.distanceKm,
+            coachInsight = resolvedCoach,
+            isLoadingCoach = extras.isLoadingCoach,
+            recentSessions = recentSessions,
             snackbarMessage = nav.snackbarMessage
         )
     }
@@ -670,11 +738,16 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
                 notes = current.notes.trim()
             )
             repository.saveWorkoutSession(session, completedSets)
+            coachInsightFlow.value = null
             activeWorkoutState.value = null
             snackbarMessage.value = if (prCount > 0) {
                 "Workout saved! $prCount new PR${if (prCount > 1) "s" else ""}!"
             } else {
                 "Workout saved (${completedSets.size} sets)"
+            }
+            if (uiState.value.hasDeepseekApiKey) {
+                delay(300L)
+                refreshWorkoutCoach(forceRemote = true)
             }
         }
     }
@@ -794,6 +867,7 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
                 fatG = meal.fatG,
                 items = decodedItems,
                 confidenceNote = when (source) {
+                    AnalysisSource.DEEPSEEK -> "Analyzed with DeepSeek Vision AI"
                     AnalysisSource.GEMINI -> "Analyzed with Gemini AI"
                     AnalysisSource.DEMO -> "Demo estimate"
                     AnalysisSource.MANUAL -> ""
@@ -905,6 +979,32 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun logPlannedPhMeal(meal: PlannedPhMeal, targetDateEpochDay: Long) {
+        val ingredientsSummary = "Ingredients: " +
+            meal.ingredients.joinToString(", ") { "${it.name} (${it.amount})" }
+        viewModelScope.launch {
+            repository.upsertMeal(
+                MealLogEntity(
+                    id = 0L,
+                    dateEpochDay = targetDateEpochDay,
+                    mealType = meal.mealType.name,
+                    timestampMillis = System.currentTimeMillis(),
+                    title = meal.title,
+                    photoPath = null,
+                    calories = meal.calories,
+                    proteinG = meal.proteinG,
+                    carbsG = meal.carbsG,
+                    fatG = meal.fatG,
+                    itemsJson = "[]",
+                    analysisSource = AnalysisSource.MANUAL.name,
+                    notes = ingredientsSummary,
+                    isFavorite = false
+                )
+            )
+            snackbarMessage.value = "Logged \"${meal.title}\""
+        }
+    }
+
     fun deleteMeal(mealId: Long) {
         viewModelScope.launch {
             repository.deleteMeal(mealId)
@@ -941,21 +1041,97 @@ class BodyAppViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun saveGeminiSettings(apiKey: String, model: String) {
-        repository.saveGeminiSettings(apiKey, model)
-        apiKeyTestMessage.value = null
-        snackbarMessage.value = if (apiKey.isBlank()) {
-            "Gemini API key cleared (Demo mode active)"
-        } else {
-            "Gemini settings saved"
+    fun setThemeMode(mode: ThemeMode) {
+        repository.saveThemeMode(mode)
+    }
+
+    fun cycleThemeMode() {
+        val next = when (uiState.value.themeMode) {
+            ThemeMode.LIGHT -> ThemeMode.DARK
+            ThemeMode.DARK -> ThemeMode.PINK
+            ThemeMode.PINK -> ThemeMode.LIGHT
+        }
+        repository.saveThemeMode(next)
+        val label = when (next) {
+            ThemeMode.LIGHT -> "Light Mode"
+            ThemeMode.DARK -> "Dark Mode"
+            ThemeMode.PINK -> "Cute Pink Mode"
+        }
+        snackbarMessage.value = "Switched to $label"
+    }
+
+    fun onHardwareStepsChanged(sensorTotal: Int) {
+        val today = CalendarUtils.todayEpochDay()
+        repository.recordHardwareStepTotal(today, sensorTotal)
+    }
+
+    fun addManualSteps(delta: Int) {
+        val today = CalendarUtils.todayEpochDay()
+        repository.addManualSteps(today, delta)
+    }
+
+    fun setTodaySteps(steps: Int) {
+        val today = CalendarUtils.todayEpochDay()
+        repository.setStepsForDay(today, steps)
+        snackbarMessage.value = "Updated today's steps"
+    }
+
+    fun saveStepGoal(goal: Int) {
+        repository.saveStepGoal(goal)
+        snackbarMessage.value = "Daily step goal updated"
+    }
+
+    fun refreshWorkoutCoach(forceRemote: Boolean = true) {
+        if (isLoadingCoachFlow.value) return
+        val snapshot = uiState.value
+        if (!forceRemote || !snapshot.hasDeepseekApiKey) {
+            coachInsightFlow.value = WorkoutCoachParser.buildLocalCoachInsight(
+                sessions = snapshot.recentSessions,
+                todaysScheduledDay = snapshot.todaysScheduledDay,
+                activePlan = snapshot.activePlan,
+                todaySteps = snapshot.todaySteps,
+                stepCalories = snapshot.todayStepCalories,
+                unitSystem = snapshot.unitSystem,
+                errorNote = if (forceRemote && !snapshot.hasDeepseekApiKey) {
+                    "Smart Local Coach active — add your DeepSeek API key in Body → Settings for AI insights."
+                } else {
+                    null
+                }
+            )
+            return
+        }
+
+        isLoadingCoachFlow.value = true
+        viewModelScope.launch {
+            val result = repository.generateWorkoutCoachInsight(
+                sessions = snapshot.recentSessions,
+                todaysScheduledDay = snapshot.todaysScheduledDay,
+                activePlan = snapshot.activePlan,
+                profile = snapshot.profile,
+                todaySteps = snapshot.todaySteps,
+                stepCalories = snapshot.todayStepCalories,
+                unitSystem = snapshot.unitSystem
+            )
+            coachInsightFlow.value = result
+            isLoadingCoachFlow.value = false
         }
     }
 
-    fun testGeminiApiKey(apiKey: String, model: String) {
+    fun saveDeepseekSettings(apiKey: String, model: String) {
+        repository.saveDeepseekSettings(apiKey, model)
+        apiKeyTestMessage.value = null
+        snackbarMessage.value = if (apiKey.isBlank()) {
+            "DeepSeek API key cleared (Demo mode active)"
+        } else {
+            "DeepSeek settings saved"
+        }
+    }
+
+    fun testDeepseekApiKey(apiKey: String, model: String) {
         isTestingApiKey.value = true
         apiKeyTestMessage.value = "Testing connection..."
         viewModelScope.launch {
-            val result = repository.testGeminiApiKey(apiKey, model)
+            val result = repository.testDeepseekApiKey(apiKey, model)
             isTestingApiKey.value = false
             apiKeyTestMessage.value = result.fold(
                 onSuccess = { it },

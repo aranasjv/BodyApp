@@ -10,7 +10,6 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
 class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
 
@@ -38,14 +37,13 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
             )
 
         val base64Image = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
-        val requestJson = buildVisionRequestJson(base64Image)
-
         val modelsToTry = buildModelTryList(preferredModel)
         var lastHttpCode = 0
         var lastErrorBody = ""
 
         for (model in modelsToTry) {
-            val response = executePost(model, trimmedKey, requestJson)
+            val requestJson = buildVisionRequestJson(model, base64Image)
+            val response = executePost(trimmedKey, requestJson)
             when {
                 response.isNetworkError -> {
                     return manualFallbackResult(
@@ -53,13 +51,13 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
                     )
                 }
                 response.code in 200..299 -> {
-                    val candidateText = FoodAnalysisParser.extractFirstCandidateText(response.body)
-                    if (candidateText.isNullOrBlank()) {
+                    val content = FoodAnalysisParser.extractOpenAiChoiceContent(response.body)
+                    if (content.isNullOrBlank()) {
                         return manualFallbackResult(
-                            "Gemini returned an empty response. Please enter nutrition values manually."
+                            "DeepSeek returned an empty response. Please enter nutrition values manually."
                         )
                     }
-                    return FoodAnalysisParser.parse(candidateText, AnalysisSource.GEMINI)
+                    return FoodAnalysisParser.parse(content, AnalysisSource.DEEPSEEK)
                 }
                 response.code == 404 -> {
                     lastHttpCode = 404
@@ -68,12 +66,17 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
                 }
                 response.code == 401 || response.code == 403 -> {
                     return manualFallbackResult(
-                        "Gemini API key was rejected (HTTP ${response.code}). Check your key in Body → Settings or enter macros manually."
+                        "DeepSeek API key was rejected (HTTP ${response.code}). Check your key in Body → Settings or enter macros manually."
+                    )
+                }
+                response.code == 402 -> {
+                    return manualFallbackResult(
+                        "DeepSeek account has insufficient balance (HTTP 402). Top up credits at platform.deepseek.com or enter macros manually."
                     )
                 }
                 response.code == 429 -> {
                     return manualFallbackResult(
-                        "Gemini API rate limit reached (HTTP 429). Wait a moment or enter macros manually."
+                        "DeepSeek API rate limit reached (HTTP 429). Wait a moment or enter macros manually."
                     )
                 }
                 else -> {
@@ -86,7 +89,7 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
 
         val detail = if (lastHttpCode != 0) "HTTP $lastHttpCode" else lastErrorBody.take(120)
         return manualFallbackResult(
-            "Gemini photo analysis unavailable ($detail). You can edit and save macros manually."
+            "DeepSeek photo analysis unavailable ($detail). You can edit and save macros manually."
         )
     }
 
@@ -96,20 +99,25 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
     ): Result<String> {
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Enter a Gemini API key first."))
+            return Result.failure(IllegalArgumentException("Enter a DeepSeek API key first."))
         }
-        val payload = """
-            {
-              "contents": [{
-                "parts": [{"text": "Reply with OK"}]
-              }]
-            }
-        """.trimIndent()
 
         val modelsToTry = buildModelTryList(preferredModel)
         var lastCode = 0
         for (model in modelsToTry) {
-            val response = executePost(model, trimmedKey, payload)
+            val payload = """
+                {
+                  "model": "$model",
+                  "messages": [
+                    {
+                      "role": "user",
+                      "content": "Reply with OK"
+                    }
+                  ],
+                  "max_tokens": 8
+                }
+            """.trimIndent()
+            val response = executePost(trimmedKey, payload)
             when {
                 response.isNetworkError -> {
                     return Result.failure(IOException("Network error: ${response.networkMessage ?: "check internet"}"))
@@ -124,11 +132,14 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
                 response.code == 401 || response.code == 403 -> {
                     return Result.failure(IllegalStateException("Invalid or unauthorized API key (HTTP ${response.code})."))
                 }
+                response.code == 402 -> {
+                    return Result.failure(IllegalStateException("Insufficient DeepSeek balance (HTTP 402). Top up at platform.deepseek.com."))
+                }
                 response.code == 429 -> {
                     return Result.failure(IllegalStateException("Rate limit reached (HTTP 429). Key is valid but quota is busy."))
                 }
                 else -> {
-                    return Result.failure(IllegalStateException("Gemini returned HTTP ${response.code}."))
+                    return Result.failure(IllegalStateException("DeepSeek returned HTTP ${response.code}."))
                 }
             }
         }
@@ -140,7 +151,7 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
         return (listOf(preferred) + FALLBACK_MODELS).distinct()
     }
 
-    private fun buildVisionRequestJson(base64Image: String): String {
+    private fun buildVisionRequestJson(model: String, base64Image: String): String {
         val prompt = """
             Analyze the food in this photo and estimate calories and macronutrients for the visible portions.
             Return ONLY valid JSON with this exact shape:
@@ -168,40 +179,46 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
 
         return """
             {
-              "contents": [{
-                "parts": [
-                  {"text": "$prompt"},
-                  {
-                    "inline_data": {
-                      "mime_type": "image/jpeg",
-                      "data": "$base64Image"
+              "model": "$model",
+              "messages": [
+                {
+                  "role": "user",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "$prompt"
+                    },
+                    {
+                      "type": "image_url",
+                      "image_url": {
+                        "url": "data:image/jpeg;base64,$base64Image"
+                      }
                     }
-                  }
-                ]
-              }],
-              "generationConfig": {
-                "responseMimeType": "application/json",
-                "temperature": 0.2
-              }
+                  ]
+                }
+              ],
+              "response_format": {
+                "type": "json_object"
+              },
+              "temperature": 0.2
             }
         """.trimIndent()
     }
 
     private suspend fun executePost(
-        model: String,
         apiKey: String,
         body: String
     ): HttpResult = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            val encodedKey = URLEncoder.encode(apiKey, "UTF-8")
-            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$encodedKey")
+            val url = URL(DEEPSEEK_ENDPOINT)
             connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
                 readTimeout = 30_000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Authorization", "Bearer $apiKey")
             }
             connection.outputStream.use { os ->
                 os.write(body.toByteArray(Charsets.UTF_8))
@@ -229,7 +246,7 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
                 FoodItemEstimate("Steamed Jasmine Rice", "1 cup", 205, 4.2, 44.5, 0.4),
                 FoodItemEstimate("Avocado & Greens", "1/2 cup", 87, 1.8, 7.5, 10.2)
             ),
-            confidenceNote = "Demo estimate — add your free Gemini API key in Body → Settings for real AI photo analysis.",
+            confidenceNote = "Demo estimate — add your DeepSeek API key in Body → Settings (platform.deepseek.com) for real AI photo analysis.",
             source = AnalysisSource.DEMO,
             errorMessage = null
         )
@@ -257,8 +274,9 @@ class FoodPhotoAnalyzer(private val photoStorage: MealPhotoStorage) {
     )
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
-        val FALLBACK_MODELS = listOf("gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite")
-        val SUPPORTED_MODELS = listOf("gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+        private const val DEEPSEEK_ENDPOINT = "https://api.deepseek.com/chat/completions"
+        const val DEFAULT_MODEL = "deepseek-flash"
+        val FALLBACK_MODELS = listOf("deepseek-flash", "deepseek-v4-flash-vision-exp")
+        val SUPPORTED_MODELS = listOf("deepseek-flash", "deepseek-v4-flash-vision-exp")
     }
 }

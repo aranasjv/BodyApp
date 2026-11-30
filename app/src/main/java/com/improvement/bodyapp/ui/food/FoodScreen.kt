@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,12 +64,14 @@ import com.improvement.bodyapp.domain.AnalysisSource
 import com.improvement.bodyapp.domain.MealType
 import com.improvement.bodyapp.ui.BodyAppUiState
 import com.improvement.bodyapp.ui.BodyAppViewModel
+import com.improvement.bodyapp.ui.components.BodyCard
 import com.improvement.bodyapp.ui.components.CalorieRingProgress
 import com.improvement.bodyapp.ui.components.HitStatusBadge
 import com.improvement.bodyapp.ui.components.LocalMealPhoto
 import com.improvement.bodyapp.ui.components.MacroProgressBar
 import com.improvement.bodyapp.ui.components.SectionHeader
 import com.improvement.bodyapp.ui.theme.FitnessColors
+import com.improvement.bodyapp.ui.theme.fitnessColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -148,9 +151,9 @@ fun FoodScreen(
             )
         }
 
-        if (!uiState.hasGeminiApiKey) {
+        if (!uiState.hasDeepseekApiKey) {
             item {
-                GeminiSetupBanner(onNavigateToSettings = onNavigateToSettings)
+                DeepseekSetupBanner(onNavigateToSettings = onNavigateToSettings)
             }
         }
 
@@ -164,6 +167,15 @@ fun FoodScreen(
                 onPickGallery = ::launchGallery,
                 onManualEntry = {
                     viewModel.openManualMealEntry(uiState.selectedFoodDateEpochDay)
+                }
+            )
+        }
+
+        item {
+            PhMealPlanSection(
+                selectedEpochDay = uiState.selectedFoodDateEpochDay,
+                onLogPlannedMeal = { plannedMeal ->
+                    viewModel.logPlannedPhMeal(plannedMeal, uiState.selectedFoodDateEpochDay)
                 }
             )
         }
@@ -245,9 +257,9 @@ private fun FoodDateSwitcher(
 ) {
     val date = LocalDate.ofEpochDay(selectedEpochDay)
     val label = when (selectedEpochDay) {
-        todayEpochDay -> "Today • ${date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))}"
-        todayEpochDay - 1L -> "Yesterday • ${date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))}"
-        else -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault()))
+        todayEpochDay -> "Today, ${date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))}"
+        todayEpochDay - 1L -> "Yesterday, ${date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))}"
+        else -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
     }
 
     Row(
@@ -255,34 +267,69 @@ private fun FoodDateSwitcher(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        IconButton(onClick = { onSelectDate(selectedEpochDay - 1L) }) {
-            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous day")
-        }
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                text = "Nutrition",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold
             )
             if (selectedEpochDay != todayEpochDay) {
                 TextButton(
                     onClick = { onSelectDate(todayEpochDay) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
                 ) {
                     Text("Jump to Today", style = MaterialTheme.typography.labelMedium)
                 }
+            } else {
+                Text(
+                    text = "AI food photo macros & daily PH meal plan",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        IconButton(onClick = { onSelectDate(selectedEpochDay + 1L) }) {
-            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next day")
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                IconButton(
+                    onClick = { onSelectDate(selectedEpochDay - 1L) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = "Previous day",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                IconButton(
+                    onClick = { onSelectDate(selectedEpochDay + 1L) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "Next day",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun GeminiSetupBanner(onNavigateToSettings: () -> Unit) {
+private fun DeepseekSetupBanner(onNavigateToSettings: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -308,7 +355,7 @@ private fun GeminiSetupBanner(onNavigateToSettings: () -> Unit) {
                     color = MaterialTheme.colorScheme.onTertiaryContainer
                 )
                 Text(
-                    text = "Add a free Gemini API key (no credit card needed at aistudio.google.com) for real food macro scans.",
+                    text = "Add your DeepSeek API key from platform.deepseek.com in Body → Settings for real food macro scans.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer
                 )
@@ -322,64 +369,58 @@ private fun GeminiSetupBanner(onNavigateToSettings: () -> Unit) {
 
 @Composable
 private fun FoodDailySummaryCard(uiState: BodyAppUiState) {
+    val fitness = MaterialTheme.fitnessColors
     val status = uiState.foodDateStatus
     val totals = status.totals
 
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Day Summary",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                HitStatusBadge(state = status.state)
-            }
+    BodyCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Day Summary",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            HitStatusBadge(state = status.state)
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            CalorieRingProgress(
+                consumed = totals.calories,
+                target = uiState.effectiveCalories,
+                modifier = Modifier.size(132.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                CalorieRingProgress(
-                    consumed = totals.calories,
-                    target = uiState.effectiveCalories,
-                    modifier = Modifier.size(130.dp)
+                MacroProgressBar(
+                    label = "Protein",
+                    current = totals.proteinG,
+                    target = uiState.effectiveProteinG,
+                    color = fitness.proteinColor
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    MacroProgressBar(
-                        label = "Protein",
-                        current = totals.proteinG,
-                        target = uiState.effectiveProteinG,
-                        color = FitnessColors.ProteinColor
-                    )
-                    MacroProgressBar(
-                        label = "Carbs",
-                        current = totals.carbsG,
-                        target = uiState.effectiveCarbsG,
-                        color = FitnessColors.CarbsColor
-                    )
-                    MacroProgressBar(
-                        label = "Fat",
-                        current = totals.fatG,
-                        target = uiState.effectiveFatG,
-                        color = FitnessColors.FatColor
-                    )
-                }
+                MacroProgressBar(
+                    label = "Carbs",
+                    current = totals.carbsG,
+                    target = uiState.effectiveCarbsG,
+                    color = fitness.carbsColor
+                )
+                MacroProgressBar(
+                    label = "Fat",
+                    current = totals.fatG,
+                    target = uiState.effectiveFatG,
+                    color = fitness.fatColor
+                )
             }
         }
     }
@@ -391,36 +432,54 @@ private fun FoodActionBar(
     onPickGallery: () -> Unit,
     onManualEntry: () -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Button(
             onClick = onTakePhoto,
-            modifier = Modifier.weight(1.25f),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp),
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Take Food Photo", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Take Food Photo (AI Scan)",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
         }
-        FilledTonalButton(
-            onClick = onPickGallery,
-            modifier = Modifier.weight(0.95f),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Gallery", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        OutlinedButton(
-            onClick = onManualEntry,
-            modifier = Modifier.weight(0.9f),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
-        ) {
-            Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Manual", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FilledTonalButton(
+                onClick = onPickGallery,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 46.dp),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Gallery", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            OutlinedButton(
+                onClick = onManualEntry,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 46.dp),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Manual Entry", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -490,24 +549,20 @@ private fun MealLogCard(
         .toLocalTime()
         .format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
 
+    val fitness = MaterialTheme.fitnessColors
     val (sourceLabel, sourceColor) = when (source) {
+        AnalysisSource.DEEPSEEK -> "DeepSeek AI" to MaterialTheme.colorScheme.primary
         AnalysisSource.GEMINI -> "Gemini AI" to MaterialTheme.colorScheme.primary
-        AnalysisSource.DEMO -> "Demo" to FitnessColors.PartialAmber
+        AnalysisSource.DEMO -> "Demo" to fitness.partialAmber
         AnalysisSource.MANUAL -> "Manual" to MaterialTheme.colorScheme.secondary
     }
 
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+    BodyCard(contentPadding = PaddingValues(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
                 LocalMealPhoto(
                     photoPath = meal.photoPath,
                     contentDescription = meal.title,
@@ -594,7 +649,6 @@ private fun MealLogCard(
                     )
                 }
             }
-        }
     }
 }
 

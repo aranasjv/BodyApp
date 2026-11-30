@@ -1,14 +1,18 @@
 package com.improvement.bodyapp.ui.components
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,13 +21,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Restaurant
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -36,21 +43,72 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.improvement.bodyapp.domain.DailyHitState
-import com.improvement.bodyapp.ui.theme.FitnessColors
+import com.improvement.bodyapp.ui.theme.fitnessColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
+
+/**
+ * Unified Soft-UI card container with crisp hairline border and consistent 20.dp corners.
+ */
+@Composable
+fun BodyCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    elevation: Dp = 1.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(20.dp)
+    val colors = CardDefaults.cardColors(containerColor = containerColor)
+    val cardElevation = CardDefaults.cardElevation(defaultElevation = elevation)
+    val border = BorderStroke(1.dp, borderColor)
+
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            colors = colors,
+            elevation = cardElevation,
+            border = border
+        ) {
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                content = content
+            )
+        }
+    } else {
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            colors = colors,
+            elevation = cardElevation,
+            border = border
+        ) {
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                content = content
+            )
+        }
+    }
+}
 
 @Composable
 fun CalorieRingProgress(
@@ -58,19 +116,25 @@ fun CalorieRingProgress(
     target: Int,
     modifier: Modifier = Modifier
 ) {
+    val fitness = MaterialTheme.fitnessColors
     val safeTarget = target.coerceAtLeast(1)
     val rawRatio = consumed.toFloat() / safeTarget.toFloat()
     val animatedSweepRatio by animateFloatAsState(
         targetValue = rawRatio.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 550),
+        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
         label = "calorieRingSweep"
     )
 
     val ringColor = when {
         consumed == 0 -> MaterialTheme.colorScheme.primary
-        consumed > (safeTarget * 1.1).roundToInt() -> FitnessColors.OverRed
-        consumed >= (safeTarget * 0.9).roundToInt() -> FitnessColors.HitGreen
+        consumed > (safeTarget * 1.1).roundToInt() -> fitness.overRed
+        consumed >= (safeTarget * 0.9).roundToInt() -> fitness.hitGreen
         else -> MaterialTheme.colorScheme.primary
+    }
+    val ringSecondary = when {
+        consumed > (safeTarget * 1.1).roundToInt() -> fitness.partialAmber
+        consumed >= (safeTarget * 0.9).roundToInt() -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.tertiary
     }
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val diff = safeTarget - consumed
@@ -79,7 +143,7 @@ fun CalorieRingProgress(
         else -> "${-diff} kcal over"
     }
     val statusColor = if (consumed > (safeTarget * 1.1).roundToInt()) {
-        FitnessColors.OverRed
+        fitness.overRed
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -99,7 +163,9 @@ fun CalorieRingProgress(
             )
             if (animatedSweepRatio > 0f) {
                 drawArc(
-                    color = ringColor,
+                    brush = Brush.sweepGradient(
+                        colors = listOf(ringColor, ringSecondary, ringColor)
+                    ),
                     startAngle = -90f,
                     sweepAngle = 360f * animatedSweepRatio,
                     useCenter = false,
@@ -122,7 +188,7 @@ fun CalorieRingProgress(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelSmall,
@@ -145,7 +211,7 @@ fun MacroProgressBar(
     val safeTarget = target.coerceAtLeast(1)
     val progress by animateFloatAsState(
         targetValue = (current / safeTarget.toDouble()).toFloat().coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 450),
+        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
         label = "macroProgress_$label"
     )
     val currentDisplay = current.roundToInt()
@@ -156,11 +222,22 @@ fun MacroProgressBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
             Text(
                 text = "$currentDisplay / $target$unit",
                 style = MaterialTheme.typography.labelLarge,
@@ -173,10 +250,10 @@ fun MacroProgressBar(
             progress = { progress },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(9.dp)
                 .clip(RoundedCornerShape(999.dp)),
             color = color,
-            trackColor = color.copy(alpha = 0.18f),
+            trackColor = color.copy(alpha = 0.16f),
             strokeCap = StrokeCap.Round
         )
     }
@@ -187,23 +264,24 @@ fun HitStatusBadge(
     state: DailyHitState,
     modifier: Modifier = Modifier
 ) {
+    val fitness = MaterialTheme.fitnessColors
     val (label, containerColor, contentColor, icon) = when (state) {
         DailyHitState.GOAL_HIT -> BadgeVisual(
             label = "Goal Hit",
-            containerColor = FitnessColors.HitGreen.copy(alpha = 0.16f),
-            contentColor = FitnessColors.HitGreen,
+            containerColor = fitness.hitGreen.copy(alpha = 0.16f),
+            contentColor = fitness.hitGreen,
             icon = Icons.Rounded.CheckCircle
         )
         DailyHitState.IN_PROGRESS -> BadgeVisual(
             label = "In Progress",
-            containerColor = FitnessColors.PartialAmber.copy(alpha = 0.16f),
-            contentColor = FitnessColors.PartialAmber,
-            icon = Icons.Rounded.TrendingUp
+            containerColor = fitness.partialAmber.copy(alpha = 0.16f),
+            contentColor = fitness.partialAmber,
+            icon = Icons.AutoMirrored.Rounded.TrendingUp
         )
         DailyHitState.OVER_TARGET -> BadgeVisual(
             label = "Over Target",
-            containerColor = FitnessColors.OverRed.copy(alpha = 0.16f),
-            contentColor = FitnessColors.OverRed,
+            containerColor = fitness.overRed.copy(alpha = 0.16f),
+            contentColor = fitness.overRed,
             icon = Icons.Rounded.WarningAmber
         )
         DailyHitState.NO_DATA -> BadgeVisual(
@@ -246,7 +324,7 @@ private data class BadgeVisual(
     val label: String,
     val containerColor: Color,
     val contentColor: Color,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector
+    val icon: ImageVector
 )
 
 @Composable
@@ -265,7 +343,7 @@ fun LocalMealPhoto(
         }
     }
 
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     val loadedBitmap = bitmapState
     if (loadedBitmap != null) {
         Image(
@@ -323,6 +401,7 @@ fun SectionHeader(
     title: String,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    subtitle: String? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -330,12 +409,21 @@ fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         if (!actionLabel.isNullOrBlank() && onAction != null) {
             TextButton(onClick = onAction) {
                 Text(

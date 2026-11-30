@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -76,11 +77,16 @@ import com.improvement.bodyapp.data.local.WeightLogEntity
 import com.improvement.bodyapp.domain.ActivityLevel
 import com.improvement.bodyapp.domain.FitnessGoal
 import com.improvement.bodyapp.domain.Sex
+import com.improvement.bodyapp.domain.ThemeMode
 import com.improvement.bodyapp.domain.UnitConverter
 import com.improvement.bodyapp.domain.UnitSystem
 import com.improvement.bodyapp.ui.BodyAppUiState
 import com.improvement.bodyapp.ui.BodyAppViewModel
+import com.improvement.bodyapp.ui.components.BodyCard
+import com.improvement.bodyapp.ui.theme.EmeraldPrimaryLight
 import com.improvement.bodyapp.ui.theme.FitnessColors
+import com.improvement.bodyapp.ui.theme.RosePinkPrimary
+import com.improvement.bodyapp.ui.theme.SurfaceContainerLowDark
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -139,9 +145,10 @@ fun BodyScreen(
         item {
             AppSettingsCard(
                 uiState = uiState,
+                onSetThemeMode = viewModel::setThemeMode,
                 onSetUnitSystem = viewModel::setUnitSystem,
-                onSaveGeminiSettings = viewModel::saveGeminiSettings,
-                onTestGeminiApiKey = viewModel::testGeminiApiKey
+                onSaveDeepseekSettings = viewModel::saveDeepseekSettings,
+                onTestDeepseekApiKey = viewModel::testDeepseekApiKey
             )
         }
 
@@ -188,14 +195,8 @@ private fun BodyStatsFormCard(
 
     val weightUnit = if (unitSystem == UnitSystem.METRIC) "kg" else "lbs"
 
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
+    BodyCard {
         Column(
-            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
@@ -449,14 +450,8 @@ private fun AutoTargetsCard(
         else -> FitnessColors.OverRed
     }
 
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
+    BodyCard {
         Column(
-            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -693,14 +688,8 @@ private fun WeightCheckInAndChartCard(
     }
     val recentDesc = remember(sortedAsc) { sortedAsc.asReversed().take(6) }
 
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
+    BodyCard {
         Column(
-            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -965,27 +954,22 @@ private fun WeightTrendChart(
 @Composable
 private fun AppSettingsCard(
     uiState: BodyAppUiState,
+    onSetThemeMode: (ThemeMode) -> Unit,
     onSetUnitSystem: (UnitSystem) -> Unit,
-    onSaveGeminiSettings: (String, String) -> Unit,
-    onTestGeminiApiKey: (String, String) -> Unit
+    onSaveDeepseekSettings: (String, String) -> Unit,
+    onTestDeepseekApiKey: (String, String) -> Unit
 ) {
-    var apiKeyInput by rememberSaveable { mutableStateOf(uiState.geminiApiKey) }
-    var selectedModel by rememberSaveable { mutableStateOf(uiState.geminiModel) }
+    var apiKeyInput by rememberSaveable { mutableStateOf(uiState.deepseekApiKey) }
+    var selectedModel by rememberSaveable { mutableStateOf(uiState.deepseekModel) }
     var showApiKey by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(uiState.geminiApiKey, uiState.geminiModel) {
-        apiKeyInput = uiState.geminiApiKey
-        selectedModel = uiState.geminiModel
+    LaunchedEffect(uiState.deepseekApiKey, uiState.deepseekModel) {
+        apiKeyInput = uiState.deepseekApiKey
+        selectedModel = uiState.deepseekModel
     }
 
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
+    BodyCard {
         Column(
-            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
@@ -993,6 +977,47 @@ private fun AppSettingsCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
+
+            Text(
+                text = "Appearance Theme",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ThemeMode.entries.forEach { mode ->
+                    val selected = uiState.themeMode == mode
+                    val swatchColor = when (mode) {
+                        ThemeMode.LIGHT -> EmeraldPrimaryLight
+                        ThemeMode.DARK -> SurfaceContainerLowDark
+                        ThemeMode.PINK -> RosePinkPrimary
+                    }
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSetThemeMode(mode) },
+                        label = { Text("${mode.label} Mode") },
+                        leadingIcon = {
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .background(swatchColor, CircleShape)
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+
+            HorizontalDivider()
 
             Text(
                 text = "Unit System",
@@ -1028,7 +1053,7 @@ private fun AppSettingsCard(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Free Gemini Vision API Key Setup",
+                    text = "DeepSeek Vision API Key Setup",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -1040,7 +1065,7 @@ private fun AppSettingsCard(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Text(
-                    text = "Get a free Gemini API key at aistudio.google.com (no credit card required). Your key is stored only on this device to analyze meal photos.",
+                    text = "Create an API key at platform.deepseek.com. Your key is stored only on this device and sent directly to DeepSeek's vision endpoint to analyze meal photos.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(12.dp)
@@ -1050,8 +1075,8 @@ private fun AppSettingsCard(
             OutlinedTextField(
                 value = apiKeyInput,
                 onValueChange = { apiKeyInput = it },
-                label = { Text("Gemini API Key") },
-                placeholder = { Text("AIza...") },
+                label = { Text("DeepSeek API Key") },
+                placeholder = { Text("sk-...") },
                 leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
                 trailingIcon = {
                     IconButton(onClick = { showApiKey = !showApiKey }) {
@@ -1097,13 +1122,13 @@ private fun AppSettingsCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = { onSaveGeminiSettings(apiKeyInput, selectedModel) },
+                    onClick = { onSaveDeepseekSettings(apiKeyInput, selectedModel) },
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Save Key")
                 }
                 OutlinedButton(
-                    onClick = { onTestGeminiApiKey(apiKeyInput, selectedModel) },
+                    onClick = { onTestDeepseekApiKey(apiKeyInput, selectedModel) },
                     enabled = !uiState.isTestingApiKey,
                     modifier = Modifier.weight(1f)
                 ) {

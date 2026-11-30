@@ -1,9 +1,14 @@
 package com.improvement.bodyapp
 
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -11,10 +16,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,10 +33,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,8 +64,8 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,12 +77,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.improvement.bodyapp.data.sensors.StepCounterTracker
 import com.improvement.bodyapp.domain.ActiveWorkoutState
+import com.improvement.bodyapp.domain.Sex
+import com.improvement.bodyapp.domain.ThemeMode
 import com.improvement.bodyapp.ui.BodyAppViewModel
 import com.improvement.bodyapp.ui.body.BodyScreen
 import com.improvement.bodyapp.ui.calendar.CalendarScreen
@@ -88,8 +107,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            BodyAppTheme {
-                BodyAppShell()
+            val viewModel: BodyAppViewModel = viewModel(factory = BodyAppViewModel.Factory)
+            val uiState by viewModel.uiState.collectAsState()
+
+            LaunchedEffect(uiState.themeMode) {
+                if (uiState.themeMode == ThemeMode.DARK) {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                        navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    )
+                } else {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                        navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    )
+                }
+            }
+
+            BodyAppTheme(themeMode = uiState.themeMode) {
+                BodyAppShell(viewModel = viewModel)
             }
         }
     }
@@ -110,9 +146,43 @@ enum class AppDestinations(
 fun BodyAppShell(
     viewModel: BodyAppViewModel = viewModel(factory = BodyAppViewModel.Factory)
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.TODAY) }
     var isWorkoutMinimized by rememberSaveable { mutableStateOf(false) }
+
+    val stepTracker = remember(context) { StepCounterTracker(context) }
+    val hasStepSensor = remember(stepTracker) { stepTracker.hasStepSensor }
+    var hasActivityPermission by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACTIVITY_RECOGNITION
+                ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var isStepAutoTracking by remember { mutableStateOf(false) }
+
+    val activityPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasActivityPermission = granted
+    }
+
+    DisposableEffect(hasStepSensor, hasActivityPermission) {
+        if (hasStepSensor && hasActivityPermission) {
+            isStepAutoTracking = stepTracker.start { totalSinceBoot ->
+                viewModel.onHardwareStepsChanged(totalSinceBoot)
+            }
+        } else {
+            isStepAutoTracking = false
+        }
+        onDispose {
+            stepTracker.stop()
+            isStepAutoTracking = false
+        }
+    }
 
     val activeWorkout = uiState.activeWorkout
     LaunchedEffect(activeWorkout?.startedAtMillis) {
@@ -184,57 +254,63 @@ fun BodyAppShell(
     val showFullScreenWorkout = activeWorkout != null && !isWorkoutMinimized
 
     Box(modifier = Modifier.fillMaxSize()) {
-        NavigationSuiteScaffold(
-            navigationSuiteItems = {
-                AppDestinations.entries.forEach { destination ->
-                    item(
-                        icon = {
-                            Icon(
-                                imageVector = destination.icon,
-                                contentDescription = destination.label
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = destination.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        selected = destination == currentDestination,
-                        onClick = { currentDestination = destination }
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = {
+                if (!showFullScreenWorkout) {
+                    SnackbarHost(hostState = snackbarHostState)
+                }
+            },
+            bottomBar = {
+                FloatingPillBottomBar(
+                    currentDestination = currentDestination,
+                    themeMode = uiState.themeMode,
+                    onSelectDestination = { currentDestination = it }
+                )
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (activeWorkout != null && isWorkoutMinimized) {
+                    MinimizedWorkoutBanner(
+                        activeWorkout = activeWorkout,
+                        onResume = { isWorkoutMinimized = false }
                     )
                 }
-            }
-        ) {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                snackbarHost = {
-                    if (!showFullScreenWorkout) {
-                        SnackbarHost(hostState = snackbarHostState)
-                    }
-                }
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
-                    if (activeWorkout != null && isWorkoutMinimized) {
-                        MinimizedWorkoutBanner(
-                            activeWorkout = activeWorkout,
-                            onResume = { isWorkoutMinimized = false }
-                        )
-                    }
 
-                    Box(
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Crossfade(
+                        targetState = currentDestination,
+                        animationSpec = tween(durationMillis = 220),
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    ) {
-                        when (currentDestination) {
+                            .widthIn(max = 680.dp)
+                            .fillMaxSize(),
+                        label = "tabCrossfade"
+                    ) { destination ->
+                        when (destination) {
                             AppDestinations.TODAY -> DashboardScreen(
                                 uiState = uiState,
+                                hasStepSensor = hasStepSensor,
+                                isStepAutoTracking = isStepAutoTracking,
+                                canRequestStepPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasActivityPermission,
+                                onRequestStepPermission = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        activityPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                                    }
+                                },
+                                onAddSteps = { delta -> viewModel.addManualSteps(delta) },
+                                onSetSteps = { steps -> viewModel.setTodaySteps(steps) },
+                                onCycleTheme = { viewModel.cycleThemeMode() },
+                                onRefreshCoach = { viewModel.refreshWorkoutCoach(forceRemote = true) },
                                 onStartWorkout = { day ->
                                     viewModel.startWorkoutFromDay(day, uiState.todayEpochDay)
                                 },
@@ -328,6 +404,10 @@ fun BodyAppShell(
                             unitSystem = uiState.unitSystem,
                             viewModel = viewModel,
                             onMinimize = { isWorkoutMinimized = true },
+                            coachInsight = uiState.coachInsight,
+                            themeMode = uiState.themeMode,
+                            preferFemalePhotos = uiState.profile.sex == Sex.FEMALE.name ||
+                                (uiState.activePlan?.plan?.name?.contains("Women", ignoreCase = true) == true),
                             modifier = Modifier.fillMaxSize()
                         )
                         SnackbarHost(
@@ -344,7 +424,7 @@ fun BodyAppShell(
         if (uiState.foodScanState.isOpen) {
             FoodScanSheet(
                 scanState = uiState.foodScanState,
-                hasApiKey = uiState.hasGeminiApiKey,
+                hasApiKey = uiState.hasDeepseekApiKey,
                 viewModel = viewModel,
                 onOpenSettings = {
                     viewModel.dismissFoodScanSheet()
@@ -375,6 +455,80 @@ fun BodyAppShell(
 }
 
 @Composable
+private fun FloatingPillBottomBar(
+    currentDestination: AppDestinations,
+    themeMode: ThemeMode,
+    onSelectDestination: (AppDestinations) -> Unit
+) {
+    val activeBg = when (themeMode) {
+        ThemeMode.PINK -> Color(0xFFFFD8E8)
+        ThemeMode.DARK -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+        ThemeMode.LIGHT -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val activeTint = MaterialTheme.colorScheme.primary
+    val inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 4.dp,
+            shadowElevation = 6.dp,
+            border = BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppDestinations.entries.forEach { destination ->
+                    val selected = destination == currentDestination
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (selected) activeBg else Color.Transparent)
+                            .clickable { onSelectDestination(destination) }
+                            .padding(vertical = 7.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = destination.icon,
+                            contentDescription = destination.label,
+                            tint = if (selected) activeTint else inactiveTint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = destination.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) activeTint else inactiveTint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MinimizedWorkoutBanner(
     activeWorkout: ActiveWorkoutState,
     onResume: () -> Unit
@@ -396,10 +550,12 @@ private fun MinimizedWorkoutBanner(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .heightIn(min = 52.dp)
             .clickable(onClick = onResume),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = FitnessColors.WorkoutBlue.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, FitnessColors.WorkoutBlue.copy(alpha = 0.28f)),
         tonalElevation = 2.dp
     ) {
         Row(
@@ -468,7 +624,7 @@ private fun CalendarMealEntryChoiceDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Scan a food photo with Gemini AI or enter nutrition details manually.",
+                    text = "Scan a food photo with DeepSeek Vision AI or enter nutrition details manually.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

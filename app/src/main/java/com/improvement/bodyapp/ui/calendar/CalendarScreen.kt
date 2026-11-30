@@ -63,10 +63,12 @@ import com.improvement.bodyapp.domain.UnitSystem
 import com.improvement.bodyapp.domain.WorkoutSessionWithSets
 import com.improvement.bodyapp.ui.BodyAppUiState
 import com.improvement.bodyapp.ui.BodyAppViewModel
+import com.improvement.bodyapp.ui.components.BodyCard
 import com.improvement.bodyapp.ui.components.HitStatusBadge
 import com.improvement.bodyapp.ui.components.LocalMealPhoto
 import com.improvement.bodyapp.ui.components.SectionHeader
 import com.improvement.bodyapp.ui.theme.FitnessColors
+import com.improvement.bodyapp.ui.theme.fitnessColors
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -103,7 +105,10 @@ fun CalendarScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     IconButton(
                         onClick = {
                             viewModel.changeCalendarMonth(uiState.selectedCalendarMonth.minusMonths(1))
@@ -117,7 +122,10 @@ fun CalendarScreen(
                     Text(
                         text = uiState.selectedCalendarMonth.format(monthFormatter),
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     IconButton(
                         onClick = {
@@ -130,6 +138,8 @@ fun CalendarScreen(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 FilledTonalButton(
                     onClick = {
@@ -170,16 +180,11 @@ fun CalendarScreen(
         }
 
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            BodyCard(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                contentPadding = PaddingValues(14.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     val dayHeaders = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -242,15 +247,10 @@ fun CalendarScreen(
 
         item {
             val status = uiState.selectedDateStatus
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
+            BodyCard(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -526,17 +526,12 @@ private fun CalendarWorkoutCard(
         .entries
         .joinToString(" • ") { (name, sets) -> "$name (${sets.size})" }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-        )
+    BodyCard(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentPadding = PaddingValues(14.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -615,17 +610,12 @@ private fun CalendarMealCard(
     val mealTypeLabel = runCatching { MealType.valueOf(meal.mealType).label }
         .getOrDefault(meal.mealType)
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-        )
+    BodyCard(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentPadding = PaddingValues(12.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

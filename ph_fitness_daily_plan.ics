@@ -1,0 +1,107 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//BodyApp//PH Fitness & Home Gym Schedule//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:BodyApp PH Meals & Home Gym Plan
+X-WR-TIMEZONE:Asia/Manila
+BEGIN:VTIMEZONE
+TZID:Asia/Manila
+BEGIN:STANDARD
+TZOFFSETFROM:+0800
+TZOFFSETTO:+0800
+TZNAME:PST
+DTSTART:19700101T000000
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:bodyapp-ph-breakfast@bodyapp.local
+DTSTAMP:20261130T140000Z
+DTSTART;TZID=Asia/Manila:20261201T073000
+DTEND;TZID=Asia/Manila:20261201T080000
+RRULE:FREQ=DAILY
+SUMMARY:PH Breakfast - Simple High-Protein Silog / Oats (with Ingredients)
+DESCRIPTION:Daily PH Breakfast (~460-500 kcal, 22-36g P) using simple staples:\n- Mon (Itlog, Kamatis & Garlic Rice): 3 whole eggs, 1 cup cooked rice, 1 tomato, 2 cloves garlic, 1 tsp oil\n- Tue (Chicken Tapa Silog): 120g chicken breast, 1 whole egg, 1 cup cooked rice, 0.5 cucumber, 1 tbsp soy sauce\n- Wed (Banana Oats & Boiled Eggs): 0.5 cup rolled oats, 1 banana, 2 whole eggs\n- Thu (3-Egg Tortang Talong): 3 whole eggs, 1 talong, 1 cup cooked rice, 1 tsp oil\n- Fri (Tuna & Egg Scramble): 2 whole eggs, 0.5 can tuna in water, 2 wheat pandesal, 1 tomato, 0.5 onion\n- Sat (Garlic Chicken & Egg Fried Rice): 110g chicken breast, 2 whole eggs, 1 cup cooked rice, 3 cloves garlic, 1 tsp oil\n- Sun (Warm Banana Oats & Boiled Eggs): 0.5 cup rolled oats, 1 banana, 2 whole eggs
+END:VEVENT
+BEGIN:VEVENT
+UID:bodyapp-ph-lunch@bodyapp.local
+DTSTAMP:20261130T140000Z
+DTSTART;TZID=Asia/Manila:20261201T123000
+DTEND;TZID=Asia/Manila:20261201T131500
+RRULE:FREQ=DAILY
+SUMMARY:PH Lunch - Lean Ulam + Rice + Gulay (with Ingredients)
+DESCRIPTION:Daily PH Lunch (~590-600 kcal, 42-50g P) using simple staples:\n- Mon (Chicken Inasal & Grilled Talong): 180g chicken breast, 1.5 cups cooked rice, 1 talong, 2 calamansi, 1 tbsp soy sauce\n- Tue (Pan-Grilled Lean Pork & Kamatis): 160g lean pork, 1.5 cups cooked rice, 1 tomato, 0.5 onion, 2 calamansi\n- Wed (Pork & Kangkong Broth Bowl): 160g lean pork, 1.5 cups cooked rice, 1 bunch kangkong, 2 tomatoes, 0.5 onion\n- Thu (Chicken Breast Bistek): 180g chicken breast, 1.5 cups cooked rice, 1 onion, 2 tbsp soy sauce, 2 calamansi\n- Fri (Garlic Chicken & Cucumber Salad): 180g chicken breast, 1.5 cups cooked rice, 1 cucumber, 1 tomato, 1 tbsp vinegar\n- Sat (Soy Chicken & Kangkong): 180g chicken breast, 1.5 cups cooked rice, 1 bunch kangkong, 2 tbsp soy sauce, 1 tbsp vinegar\n- Sun (Soy-Calamansi Chicken & Kangkong): 180g chicken breast, 1.5 cups cooked rice, 1 bunch kangkong, 2 calamansi, 1 tbsp soy sauce
+END:VEVENT
+BEGIN:VEVENT
+UID:bodyapp-ph-merienda@bodyapp.local
+DTSTAMP:20261130T140000Z
+DTSTART;TZID=Asia/Manila:20261201T160000
+DTEND;TZID=Asia/Manila:20261201T162000
+RRULE:FREQ=DAILY
+SUMMARY:PH Merienda / Pre-Workout Snack (with Ingredients)
+DESCRIPTION:Daily PH Merienda (~240-290 kcal, 13-30g P) using simple staples:\n- Mon: 2 bananas + 2 whole eggs\n- Tue: 1 can tuna in water + 2 wheat pandesal + 0.5 cucumber + 1 calamansi\n- Wed: 1 can tuna in water + 0.5 cucumber + 1 banana + 1 calamansi\n- Thu: 2 whole eggs + 2 wheat pandesal + 1 tomato\n- Fri: 0.5 cup rolled oats + 1 banana + 1 whole egg\n- Sat: 1 can tuna in water + 2 wheat pandesal + 1 tomato + 1 calamansi\n- Sun: 1 can tuna in water + 1 whole egg + 1 cucumber + 1 calamansi
+END:VEVENT
+BEGIN:VEVENT
+UID:bodyapp-ph-dinner@bodyapp.local
+DTSTAMP:20261130T140000Z
+DTSTART;TZID=Asia/Manila:20261201T193000
+DTEND;TZID=Asia/Manila:20261201T201500
+RRULE:FREQ=DAILY
+SUMMARY:PH Dinner - High-Protein Recovery Meal (with Ingredients)
+DESCRIPTION:Daily PH Dinner (~530-550 kcal, 40-46g P) using simple staples:\n- Mon (Low-Oil Chicken Adobo & Kangkong): 170g chicken breast, 1 cup cooked rice, 1 bunch kangkong, 2 tbsp soy sauce, 2 tbsp vinegar\n- Tue (Garlic Soy Chicken & Kangkong): 170g chicken breast, 1 cup cooked rice, 1 bunch kangkong, 3 cloves garlic, 1 tbsp soy sauce\n- Wed (Pan-Seared Chicken & Kangkong): 170g chicken breast, 1 cup cooked rice, 1 bunch kangkong, 2 cloves garlic, 1 tsp oil\n- Thu (Adobo Lean Pork & Kangkong): 160g lean pork, 1 cup cooked rice, 1 bunch kangkong, 2 tbsp soy sauce, 2 tbsp vinegar\n- Fri (Grilled Lean Pork & Kamatis-Cucumber): 160g lean pork, 1 cup cooked rice, 0.5 cucumber, 1 tomato, 1 tbsp soy sauce\n- Sat (Pan-Seared Lean Pork & Talong): 150g lean pork, 1 cup cooked rice, 1 talong, 2 cloves garlic, 1 tbsp vinegar\n- Sun (Garlic Chicken, Talong & Kamatis): 170g chicken breast, 1 cup cooked rice, 1 talong, 1 tomato, 1 tbsp soy sauce
+END:VEVENT
+BEGIN:VEVENT
+UID:bodyapp-wo-mon@bodyapp.local
+DTSTAMP:20261130T140000Z
+DTSTART;TZID=Asia/Manila:20261207T180000
+DTEND;TZID=Asia/Manila:20261207T190000
+RRULE:FREQ=WEEKLY;BYDAY=MO
+SUMMARY:Home Gym: Upper Push & Treadmill
+DESCRIPTION:1. Flat Dumbbell Press: 4x8-10\n2. Incline Dumbbell Press: 3x10-12\n3. Dumbbell Shoulder Press: 3x8-10\n4. Dumbbell Lateral Raise: 3x12-15\n5. Dumbbell Overhead Triceps Extension: 3x10-12\n6. Treadmill Brisk Walk (Incline 5%): 15 min
+END:VEVENT
+BEGIN:VEVENT
+UID:bodyapp-wo-tue@bodyapp.local
+DTSTAMP:20261130T140000Z
+DTSTART;TZID=Asia/Manila:20261201T180000
+DTEND;TZID=Asia/Manila:20261201T190000
+RRULE:FREQ=WEEKLY;BYDAY=TU
+SUMMARY:Home Gym: High Pulldown, Back & Cardio
+DESCRIPTION:1. High Lat Pulldown (Wide Grip): 4x8-10\n2. High Lat Pulldown (Close Underhand): 3x10-12\n3. Single-Arm Dumbbell Row: 3x10-12\n4. Dumbbell Rear Delt Fly: 3x12-15\n5. Dumbbell Hammer Curl: 3x10-12\n6. Treadmill Incline Walk: 20 min
+END:VEVENT
+BEGIN:VEVENT
+UID:bodyapp-wo-wed@bodyapp.local
+DTSTAMP:20261130T140000Z
+DTSTART;TZID=Asia/Manila:20261202T180000
+DTEND;TZID=Asia/Manila:20261202T190000
+RRULE:FREQ=WEEKLY;BYDAY=WE
+SUMMARY:Home Gym: Treadmill Cardio & Core
+DESCRIPTION:1. Treadmill Zone 2 Walk/Jog: 35 min\n2. Dumbbell Russian Twist: 3x20\n3. Forearm Plank: 3x45s
+END:VEVENT
+BEGIN:VEVENT
+UID:bodyapp-wo-thu@bodyapp.local
+DTSTAMP:20261130T140000Z
+DTSTART;TZID=Asia/Manila:20261203T180000
+DTEND;TZID=Asia/Manila:20261203T190000
+RRULE:FREQ=WEEKLY;BYDAY=TH
+SUMMARY:Home Gym: Legs & Dumbbells
+DESCRIPTION:1. Dumbbell Goblet Squat: 4x10-12\n2. Dumbbell Romanian Deadlift: 4x10\n3. Dumbbell Reverse Lunges: 3x10\n4. Dumbbell Standing Calf Raise: 4x15\n5. Treadmill Cool-Down Walk: 15 min
+END:VEVENT
+BEGIN:VEVENT
+UID:bodyapp-wo-fri@bodyapp.local
+DTSTAMP:20261130T140000Z
+DTSTART;TZID=Asia/Manila:20261204T180000
+DTEND;TZID=Asia/Manila:20261204T190000
+RRULE:FREQ=WEEKLY;BYDAY=FR
+SUMMARY:Home Gym: Full Body (Press + Pulldown + Treadmill)
+DESCRIPTION:1. Flat Dumbbell Press: 3x8-10\n2. High Lat Pulldown: 3x8-10\n3. Dumbbell Goblet Squat: 3x10\n4. Dumbbell Arnold Press: 3x10\n5. Dumbbell Bicep Curl: 3x12\n6. Treadmill Intervals (1m Jog / 2m Walk): 20 min
+END:VEVENT
+BEGIN:VEVENT
+UID:bodyapp-wo-sat@bodyapp.local
+DTSTAMP:20261130T140000Z
+DTSTART;TZID=Asia/Manila:20261205T090000
+DTEND;TZID=Asia/Manila:20261205T100000
+RRULE:FREQ=WEEKLY;BYDAY=SA
+SUMMARY:Home Gym: Treadmill Endurance & Mobility
+DESCRIPTION:1. Treadmill Steady Walk/Jog: 30 min\n2. Mobility & Stretch Flow: 3x60s
+END:VEVENT
+END:VCALENDAR

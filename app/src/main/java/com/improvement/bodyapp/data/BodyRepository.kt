@@ -2,6 +2,7 @@ package com.improvement.bodyapp.data
 
 import android.net.Uri
 import com.improvement.bodyapp.data.ai.FoodPhotoAnalyzer
+import com.improvement.bodyapp.data.ai.WorkoutCoachAnalyzer
 import com.improvement.bodyapp.data.local.BodyDatabase
 import com.improvement.bodyapp.data.local.DatabaseSeeder
 import com.improvement.bodyapp.data.local.ExerciseTemplateEntity
@@ -18,7 +19,10 @@ import com.improvement.bodyapp.data.prefs.AppPreferences
 import com.improvement.bodyapp.domain.ExerciseHistoryHint
 import com.improvement.bodyapp.domain.FoodAnalysisResult
 import com.improvement.bodyapp.domain.SplitType
+import com.improvement.bodyapp.domain.ThemeMode
+import com.improvement.bodyapp.domain.UnitSystem
 import com.improvement.bodyapp.domain.WorkoutCalculator
+import com.improvement.bodyapp.domain.WorkoutCoachInsight
 import com.improvement.bodyapp.domain.WorkoutDayWithExercises
 import com.improvement.bodyapp.domain.WorkoutPlanWithDays
 import com.improvement.bodyapp.domain.WorkoutSessionWithSets
@@ -31,6 +35,7 @@ class BodyRepository(
     private val db: BodyDatabase,
     private val photoStorage: MealPhotoStorage,
     private val foodAnalyzer: FoodPhotoAnalyzer,
+    private val workoutCoachAnalyzer: WorkoutCoachAnalyzer,
     private val preferences: AppPreferences
 ) {
     private val workoutPlanDao = db.workoutPlanDao()
@@ -40,8 +45,11 @@ class BodyRepository(
     private val weightLogDao = db.weightLogDao()
     private val hydrationDao = db.hydrationDao()
 
-    val geminiApiKey: StateFlow<String> = preferences.geminiApiKey
-    val geminiModel: StateFlow<String> = preferences.geminiModel
+    val deepseekApiKey: StateFlow<String> = preferences.deepseekApiKey
+    val deepseekModel: StateFlow<String> = preferences.deepseekModel
+    val themeMode: StateFlow<ThemeMode> = preferences.themeMode
+    val dailyStepsByDay: StateFlow<Map<Long, Int>> = preferences.dailyStepsByDay
+    val stepGoal: StateFlow<Int> = preferences.stepGoal
 
     suspend fun ensureSeeded() {
         DatabaseSeeder.seedIfEmpty(db)
@@ -207,8 +215,8 @@ class BodyRepository(
     suspend fun analyzeFoodPhoto(photoPath: String): FoodAnalysisResult {
         return foodAnalyzer.analyzeFoodPhoto(
             photoPath = photoPath,
-            apiKey = preferences.geminiApiKey.value,
-            preferredModel = preferences.geminiModel.value
+            apiKey = preferences.deepseekApiKey.value,
+            preferredModel = preferences.deepseekModel.value
         )
     }
 
@@ -252,11 +260,53 @@ class BodyRepository(
         weightLogDao.deleteWeightLog(id)
     }
 
-    fun saveGeminiSettings(apiKey: String, model: String) {
-        preferences.saveGeminiSettings(apiKey, model)
+    fun saveDeepseekSettings(apiKey: String, model: String) {
+        preferences.saveDeepseekSettings(apiKey, model)
     }
 
-    suspend fun testGeminiApiKey(apiKey: String, model: String): Result<String> {
+    suspend fun testDeepseekApiKey(apiKey: String, model: String): Result<String> {
         return foodAnalyzer.testApiKey(apiKey, model)
+    }
+
+    fun saveThemeMode(mode: ThemeMode) {
+        preferences.saveThemeMode(mode)
+    }
+
+    fun recordHardwareStepTotal(epochDay: Long, sensorTotal: Int) {
+        preferences.recordHardwareStepTotal(epochDay, sensorTotal)
+    }
+
+    fun addManualSteps(epochDay: Long, delta: Int) {
+        preferences.addManualSteps(epochDay, delta)
+    }
+
+    fun setStepsForDay(epochDay: Long, exactSteps: Int) {
+        preferences.setStepsForDay(epochDay, exactSteps)
+    }
+
+    fun saveStepGoal(goal: Int) {
+        preferences.saveStepGoal(goal)
+    }
+
+    suspend fun generateWorkoutCoachInsight(
+        sessions: List<WorkoutSessionWithSets>,
+        todaysScheduledDay: WorkoutDayWithExercises?,
+        activePlan: WorkoutPlanWithDays?,
+        profile: UserProfileEntity,
+        todaySteps: Int,
+        stepCalories: Int,
+        unitSystem: UnitSystem
+    ): WorkoutCoachInsight {
+        return workoutCoachAnalyzer.generateInsight(
+            apiKey = preferences.deepseekApiKey.value,
+            preferredModel = preferences.deepseekModel.value,
+            sessions = sessions,
+            todaysScheduledDay = todaysScheduledDay,
+            activePlan = activePlan,
+            profile = profile,
+            todaySteps = todaySteps,
+            stepCalories = stepCalories,
+            unitSystem = unitSystem
+        )
     }
 }

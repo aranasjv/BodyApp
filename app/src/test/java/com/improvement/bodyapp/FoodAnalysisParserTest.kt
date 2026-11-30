@@ -175,4 +175,45 @@ class FoodAnalysisParserTest {
         assertEquals("{\"title\":\"Oatmeal\",\"calories\":300}", text)
         assertNull(FoodAnalysisParser.extractFirstCandidateText("{}"))
     }
+
+    @Test
+    fun extractOpenAiChoiceContent_parsesDeepSeekStringAndArrayFormats() {
+        val stringResponse = """
+            {
+              "choices": [
+                {
+                  "message": {
+                    "role": "assistant",
+                    "content": "{\"title\":\"Chicken Adobo & Rice\",\"calories\":610,\"protein_g\":44.0}"
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val extracted = FoodAnalysisParser.extractOpenAiChoiceContent(stringResponse)
+        assertNotNull(extracted)
+        val parsed = FoodAnalysisParser.parse(extracted!!, AnalysisSource.DEEPSEEK)
+        assertEquals(AnalysisSource.DEEPSEEK, parsed.source)
+        assertEquals("Chicken Adobo & Rice", parsed.title)
+        assertEquals(610, parsed.calories)
+        assertEquals(44.0, parsed.proteinG, 0.01)
+
+        val arrayResponse = """
+            {
+              "choices": [
+                {
+                  "message": {
+                    "content": [
+                      { "type": "text", "text": "{\"title\":\"Bangus Silog\",\"calories\":540}" }
+                    ]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val arrayText = FoodAnalysisParser.extractOpenAiChoiceContent(arrayResponse)
+        assertEquals("{\"title\":\"Bangus Silog\",\"calories\":540}", arrayText)
+        assertNull(FoodAnalysisParser.extractOpenAiChoiceContent("{}"))
+    }
 }

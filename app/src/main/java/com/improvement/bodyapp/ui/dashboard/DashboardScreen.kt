@@ -1,16 +1,24 @@
 package com.improvement.bodyapp.ui.dashboard
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,55 +26,82 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MonitorWeight
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.improvement.bodyapp.data.local.MealLogEntity
+import com.improvement.bodyapp.domain.AnalysisSource
 import com.improvement.bodyapp.domain.DailyHitState
 import com.improvement.bodyapp.domain.DailyTargetStatus
 import com.improvement.bodyapp.domain.MealType
+import com.improvement.bodyapp.domain.ThemeMode
 import com.improvement.bodyapp.domain.UnitConverter
 import com.improvement.bodyapp.domain.UnitSystem
+import com.improvement.bodyapp.domain.WorkoutCoachInsight
 import com.improvement.bodyapp.domain.WorkoutDayWithExercises
 import com.improvement.bodyapp.ui.BodyAppUiState
+import com.improvement.bodyapp.ui.components.BodyCard
 import com.improvement.bodyapp.ui.components.CalorieRingProgress
 import com.improvement.bodyapp.ui.components.HitStatusBadge
 import com.improvement.bodyapp.ui.components.LocalMealPhoto
 import com.improvement.bodyapp.ui.components.MacroProgressBar
 import com.improvement.bodyapp.ui.components.SectionHeader
-import com.improvement.bodyapp.ui.theme.FitnessColors
+import com.improvement.bodyapp.ui.theme.PinkCuteMascotBadge
+import com.improvement.bodyapp.ui.theme.PinkEncouragementBanner
+import com.improvement.bodyapp.ui.theme.PinkFloatingSparklesOverlay
+import com.improvement.bodyapp.ui.theme.darkHeroGradientBrush
+import com.improvement.bodyapp.ui.theme.fitnessColors
+import com.improvement.bodyapp.ui.theme.lightHeroGradientBrush
+import com.improvement.bodyapp.ui.theme.pinkHeroGradientBrush
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -79,6 +114,14 @@ import kotlin.math.roundToInt
 @Composable
 fun DashboardScreen(
     uiState: BodyAppUiState,
+    hasStepSensor: Boolean,
+    isStepAutoTracking: Boolean,
+    canRequestStepPermission: Boolean,
+    onRequestStepPermission: () -> Unit,
+    onAddSteps: (Int) -> Unit,
+    onSetSteps: (Int) -> Unit,
+    onCycleTheme: () -> Unit,
+    onRefreshCoach: () -> Unit,
     onStartWorkout: (WorkoutDayWithExercises) -> Unit,
     onQuickWorkout: () -> Unit,
     onSnapFood: () -> Unit,
@@ -89,7 +132,8 @@ fun DashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val todayDate = LocalDate.ofEpochDay(uiState.todayEpochDay)
-    val dateLabel = todayDate.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault()))
+    val dateLabel = todayDate.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
+    var showEditStepsDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -100,13 +144,72 @@ fun DashboardScreen(
             DashboardHeader(
                 greeting = timeOfDayGreeting(),
                 dateLabel = dateLabel,
-                todayStatusState = uiState.todayStatus.state,
+                streakDays = maxOf(uiState.currentNutritionStreak, uiState.currentWorkoutStreak),
+                themeMode = uiState.themeMode,
+                onCycleTheme = onCycleTheme,
                 onOpenBodySettings = onOpenBodySettings
             )
         }
 
+        if (uiState.themeMode == ThemeMode.PINK) {
+            item {
+                PinkEncouragementBanner(
+                    steps = uiState.todaySteps,
+                    workoutsToday = uiState.todayWorkouts.size,
+                    isNutritionHit = uiState.todayStatus.isFullHit
+                )
+            }
+        }
+
         item {
-            DailyNutritionCard(uiState = uiState)
+            HeroWorkoutCard(
+                uiState = uiState,
+                onStartWorkout = onStartWorkout,
+                onQuickWorkout = onQuickWorkout
+            )
+        }
+
+        uiState.coachInsight?.let { insight ->
+            item {
+                WorkoutAiCoachCard(
+                    insight = insight,
+                    isLoading = uiState.isLoadingCoach,
+                    hasApiKey = uiState.hasDeepseekApiKey,
+                    onRefresh = onRefreshCoach
+                )
+            }
+        }
+
+        item {
+            DailyFuelBentoCard(
+                uiState = uiState,
+                onSnapFood = onSnapFood,
+                onManualMeal = onManualMeal
+            )
+        }
+
+        item {
+            StepsAndBurnCard(
+                steps = uiState.todaySteps,
+                goalSteps = uiState.stepGoal,
+                caloriesBurned = uiState.todayStepCalories,
+                distanceKm = uiState.todayStepDistanceKm,
+                unitSystem = uiState.unitSystem,
+                hasStepSensor = hasStepSensor,
+                isStepAutoTracking = isStepAutoTracking,
+                canRequestStepPermission = canRequestStepPermission,
+                onRequestPermission = onRequestStepPermission,
+                onAddSteps = onAddSteps,
+                onEditSteps = { showEditStepsDialog = true }
+            )
+        }
+
+        item {
+            HydrationAndWeightRow(
+                uiState = uiState,
+                onAddWater = onAddWater,
+                onOpenBody = onOpenBodySettings
+            )
         }
 
         item {
@@ -115,30 +218,6 @@ fun DashboardScreen(
                 todayEpochDay = uiState.todayEpochDay,
                 currentStreak = uiState.currentNutritionStreak,
                 bestStreak = uiState.bestNutritionStreak
-            )
-        }
-
-        item {
-            QuickFoodActionsRow(
-                onSnapFood = onSnapFood,
-                onManualMeal = onManualMeal
-            )
-        }
-
-        item {
-            TodaysWorkoutCard(
-                uiState = uiState,
-                onStartWorkout = onStartWorkout,
-                onQuickWorkout = onQuickWorkout
-            )
-        }
-
-        item {
-            HydrationCard(
-                currentMl = uiState.todayHydrationMl,
-                targetMl = uiState.effectiveWaterMl,
-                unitSystem = uiState.unitSystem,
-                onAddWater = onAddWater
             )
         }
 
@@ -152,16 +231,9 @@ fun DashboardScreen(
 
         if (uiState.todayMeals.isEmpty()) {
             item {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                ) {
+                BodyCard {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
@@ -184,7 +256,18 @@ fun DashboardScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(16.dp)) }
+        item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+
+    if (showEditStepsDialog) {
+        EditStepsDialog(
+            currentSteps = uiState.todaySteps,
+            onDismiss = { showEditStepsDialog = false },
+            onSave = { exact ->
+                onSetSteps(exact)
+                showEditStepsDialog = false
+            }
+        )
     }
 }
 
@@ -192,163 +275,958 @@ fun DashboardScreen(
 private fun DashboardHeader(
     greeting: String,
     dateLabel: String,
-    todayStatusState: DailyHitState,
+    streakDays: Int,
+    themeMode: ThemeMode,
+    onCycleTheme: () -> Unit,
     onOpenBodySettings: () -> Unit
 ) {
+    val fitness = MaterialTheme.fitnessColors
+    val themeIcon = when (themeMode) {
+        ThemeMode.DARK -> Icons.Rounded.DarkMode
+        ThemeMode.PINK -> Icons.Rounded.Favorite
+        ThemeMode.LIGHT -> Icons.Rounded.LightMode
+    }
+    val themeLabel = when (themeMode) {
+        ThemeMode.DARK -> "Dark"
+        ThemeMode.PINK -> "Pink"
+        ThemeMode.LIGHT -> "Light"
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = greeting,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = dateLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (themeMode == ThemeMode.PINK) {
+                PinkCuteMascotBadge()
+            }
+            Column {
+                Text(
+                    text = dateLabel.uppercase(Locale.getDefault()),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = greeting,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            HitStatusBadge(state = todayStatusState)
-            IconButton(onClick = onOpenBodySettings) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = "Body stats & API settings",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Surface(
+                shape = CircleShape,
+                color = fitness.partialAmber.copy(alpha = 0.16f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = fitness.partialAmber,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "${streakDays}d",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = fitness.partialAmber
+                    )
+                }
+            }
+            Surface(
+                onClick = onCycleTheme,
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = themeIcon,
+                        contentDescription = "Switch theme",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = themeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Surface(
+                onClick = onOpenBodySettings,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Body stats & API settings",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DailyNutritionCard(uiState: BodyAppUiState) {
-    val status = uiState.todayStatus
-    val totals = status.totals
-    val remKcal = (uiState.effectiveCalories - totals.calories).coerceAtLeast(0)
-    val remProtein = (uiState.effectiveProteinG - totals.proteinG.roundToInt()).coerceAtLeast(0)
-
-    val goalMessage = when {
-        status.isFullHit -> "Daily calorie & protein targets hit! Great consistency."
-        status.state == DailyHitState.OVER_TARGET -> {
-            val overKcal = totals.calories - uiState.effectiveCalories
-            if (remProtein > 0) {
-                "$overKcal kcal over target • ${remProtein}g protein still needed."
-            } else {
-                "$overKcal kcal over daily target."
-            }
-        }
-        status.totals.mealCount == 0 -> {
-            "${uiState.effectiveCalories} kcal & ${uiState.effectiveProteinG}g protein target for today."
-        }
-        remKcal == 0 && remProtein > 0 -> {
-            "Calories on target — ${remProtein}g protein left to hit today's goal!"
-        }
-        remProtein == 0 && remKcal > 0 -> {
-            "Protein hit! $remKcal kcal left to reach today's target."
-        }
-        else -> {
-            "$remKcal kcal & ${remProtein}g protein left to hit today's goal!"
-        }
+private fun HeroWorkoutCard(
+    uiState: BodyAppUiState,
+    onStartWorkout: (WorkoutDayWithExercises) -> Unit,
+    onQuickWorkout: () -> Unit
+) {
+    val isPink = uiState.themeMode == ThemeMode.PINK
+    val brush = when (uiState.themeMode) {
+        ThemeMode.PINK -> pinkHeroGradientBrush()
+        ThemeMode.DARK -> darkHeroGradientBrush()
+        ThemeMode.LIGHT -> lightHeroGradientBrush()
+    }
+    val heroTextColor = Color.White
+    val heroMuted = Color.White.copy(alpha = 0.78f)
+    val ctaContainer = when (uiState.themeMode) {
+        ThemeMode.DARK -> Color(0xFF22C55E)
+        ThemeMode.PINK -> Color.White
+        ThemeMode.LIGHT -> Color(0xFF22C55E)
+    }
+    val ctaTextColor = when (uiState.themeMode) {
+        ThemeMode.PINK -> Color(0xFFBE185D)
+        else -> Color(0xFF052E16)
     }
 
-    ElevatedCard(
+    val scheduled = uiState.todaysScheduledDay
+    val completedToday = uiState.todayWorkouts
+    val estMinutes = if (scheduled != null) {
+        (scheduled.exercises.size * 7).coerceIn(20, 75)
+    } else {
+        35
+    }
+
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isPink) Color(0xFFF472B6).copy(alpha = 0.6f) else Color(0xFF22C55E).copy(alpha = 0.35f)
+        ),
+        shadowElevation = 4.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(brush)
+        ) {
+            if (isPink) {
+                PinkFloatingSparklesOverlay(modifier = Modifier.matchParentSize())
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = buildString {
+                            append("UP NEXT")
+                            uiState.activePlan?.plan?.name?.let { name ->
+                                append(" • ")
+                                append(name.uppercase(Locale.getDefault()))
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = heroMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = if (completedToday.isNotEmpty()) {
+                                "${completedToday.size} Done Today"
+                            } else {
+                                "~$estMinutes min"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = heroTextColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = scheduled?.day?.title ?: "Open Gym Session",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = heroTextColor
+                )
+
+                if (scheduled != null && scheduled.exercises.isNotEmpty()) {
+                    val summaryNames = scheduled.exercises.take(3).joinToString(" • ") { it.name }
+                    val more = if (scheduled.exercises.size > 3) " +${scheduled.exercises.size - 3} more" else ""
+                    Text(
+                        text = "${scheduled.exercises.size} exercises: $summaryNames$more",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = heroMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (scheduled != null) {
+                        Button(
+                            onClick = { onStartWorkout(scheduled) },
+                            modifier = Modifier
+                                .weight(1.4f)
+                                .heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ctaContainer,
+                                contentColor = ctaTextColor
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (completedToday.isEmpty()) "Start Workout" else "Train Again",
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onQuickWorkout,
+                        modifier = (if (scheduled != null) Modifier.weight(0.75f) else Modifier.fillMaxWidth())
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = heroTextColor)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Quick", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WorkoutAiCoachCard(
+    insight: WorkoutCoachInsight,
+    isLoading: Boolean,
+    hasApiKey: Boolean,
+    onRefresh: () -> Unit
+) {
+    val fitness = MaterialTheme.fitnessColors
+    val badgeText = when (insight.source) {
+        AnalysisSource.DEEPSEEK -> "DeepSeek AI"
+        else -> if (hasApiKey) "Smart Coach" else "Local Coach"
+    }
+
+    BodyCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        text = "Workout & Progress Coach",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            FilledTonalButton(
+                onClick = onRefresh,
+                enabled = !isLoading,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 36.dp)
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = if (hasApiKey) "Ask AI" else "Update",
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = insight.headline,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = insight.summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (insight.progressHighlights.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                insight.progressHighlights.forEach { hl ->
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                                contentDescription = null,
+                                tint = fitness.hitGreen,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = hl,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (insight.suggestions.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Next-Session Progression",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                insight.suggestions.take(3).forEach { suggestion ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = suggestion.exerciseName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = fitness.hitGreen.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = suggestion.actionBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = fitness.hitGreen,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = suggestion.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        insight.errorNote?.let { note ->
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = note,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun DailyFuelBentoCard(
+    uiState: BodyAppUiState,
+    onSnapFood: () -> Unit,
+    onManualMeal: () -> Unit
+) {
+    val fitness = MaterialTheme.fitnessColors
+    val status = uiState.todayStatus
+    val totals = status.totals
+
+    BodyCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Daily Fuel",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            HitStatusBadge(state = status.state)
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            CalorieRingProgress(
+                consumed = totals.calories,
+                target = uiState.effectiveCalories,
+                modifier = Modifier.size(124.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MacroProgressBar(
+                    label = "Protein",
+                    current = totals.proteinG,
+                    target = uiState.effectiveProteinG,
+                    color = fitness.proteinColor
+                )
+                MacroProgressBar(
+                    label = "Carbs",
+                    current = totals.carbsG,
+                    target = uiState.effectiveCarbsG,
+                    color = fitness.carbsColor
+                )
+                MacroProgressBar(
+                    label = "Fat",
+                    current = totals.fatG,
+                    target = uiState.effectiveFatG,
+                    color = fitness.fatColor
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onSnapFood,
+                modifier = Modifier
+                    .weight(1.35f)
+                    .heightIn(min = 44.dp),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CameraAlt,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("AI Scan Meal", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(
+                onClick = onManualMeal,
+                modifier = Modifier
+                    .weight(0.85f)
+                    .heightIn(min = 44.dp),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.EditNote,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Manual", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepsAndBurnCard(
+    steps: Int,
+    goalSteps: Int,
+    caloriesBurned: Int,
+    distanceKm: Double,
+    unitSystem: UnitSystem,
+    hasStepSensor: Boolean,
+    isStepAutoTracking: Boolean,
+    canRequestStepPermission: Boolean,
+    onRequestPermission: () -> Unit,
+    onAddSteps: (Int) -> Unit,
+    onEditSteps: () -> Unit
+) {
+    val fitness = MaterialTheme.fitnessColors
+    val safeGoal = goalSteps.coerceAtLeast(1)
+    val animatedProgress by animateFloatAsState(
+        targetValue = (steps.toFloat() / safeGoal.toFloat()).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 350),
+        label = "stepsProgress"
+    )
+    val distLabel = if (unitSystem == UnitSystem.METRIC) {
+        String.format(Locale.US, "%.2f km", distanceKm)
+    } else {
+        String.format(Locale.US, "%.2f mi", distanceKm * 0.621371)
+    }
+
+    BodyCard(onClick = onEditSteps) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
+                    contentDescription = null,
+                    tint = fitness.workoutBlue,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column {
+                    Text(
+                        text = "Steps & Walking Burn",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = when {
+                            isStepAutoTracking -> "Auto step sensor active • $distLabel"
+                            canRequestStepPermission && hasStepSensor -> "Tap Enable Auto for phone pedometer • $distLabel"
+                            else -> "Tap card to set exact steps • $distLabel"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = fitness.partialAmber.copy(alpha = 0.16f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = fitness.partialAmber,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "$caloriesBurned kcal",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = fitness.partialAmber
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Text(
+                text = String.format(Locale.getDefault(), "%,d", steps),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = fitness.workoutBlue
+            )
+            Text(
+                text = "/ ${String.format(Locale.getDefault(), "%,d", goalSteps)} goal",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        LinearProgressIndicator(
+            progress = { animatedProgress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(9.dp)
+                .clip(RoundedCornerShape(999.dp)),
+            color = fitness.workoutBlue,
+            trackColor = fitness.workoutBlue.copy(alpha = 0.16f),
+            strokeCap = StrokeCap.Round
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (canRequestStepPermission && hasStepSensor) {
+                FilledTonalButton(
+                    onClick = onRequestPermission,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Enable Auto", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onEditSteps,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Edit Steps", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            FilledTonalButton(
+                onClick = { onAddSteps(500) },
+                modifier = Modifier
+                    .weight(0.9f)
+                    .heightIn(min = 42.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("+500", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+            FilledTonalButton(
+                onClick = { onAddSteps(2000) },
+                modifier = Modifier
+                    .weight(0.95f)
+                    .heightIn(min = 42.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("+2,000", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HydrationAndWeightRow(
+    uiState: BodyAppUiState,
+    onAddWater: (Int) -> Unit,
+    onOpenBody: () -> Unit
+) {
+    val fitness = MaterialTheme.fitnessColors
+    val safeTarget = uiState.effectiveWaterMl.coerceAtLeast(1)
+    val waterProgress by animateFloatAsState(
+        targetValue = (uiState.todayHydrationMl.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 350),
+        label = "bentoHydration"
+    )
+    val smallStepMl = if (uiState.unitSystem == UnitSystem.METRIC) 250 else UnitConverter.ozToMl(8.0)
+    val smallLabel = if (uiState.unitSystem == UnitSystem.METRIC) "+250ml" else "+8oz"
+
+    val weights = uiState.weightLogs.sortedBy { it.dateEpochDay }.takeLast(6)
+    val latestKg = uiState.profile.currentWeightKg
+    val deltaKg = if (weights.size >= 2) weights.last().weightKg - weights.first().weightKg else 0.0
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        BodyCard(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(13.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Daily Nutrition",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${totals.mealCount} meal${if (totals.mealCount == 1) "" else "s"}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WaterDrop,
+                        contentDescription = null,
+                        tint = fitness.waterCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Water",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = fitness.waterCyan
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (uiState.todayHydrationMl > 0) {
+                        Surface(
+                            onClick = { onAddWater(-smallStepMl) },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Remove,
+                                    contentDescription = "Subtract water",
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = { onAddWater(smallStepMl) },
+                        shape = RoundedCornerShape(999.dp),
+                        color = fitness.waterCyan.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = smallLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = fitness.waterCyan,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
+            Text(
+                text = UnitConverter.formatWater(uiState.todayHydrationMl, uiState.unitSystem),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = "/ ${UnitConverter.formatWater(uiState.effectiveWaterMl, uiState.unitSystem)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            LinearProgressIndicator(
+                progress = { waterProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                color = fitness.waterCyan,
+                trackColor = fitness.waterCyan.copy(alpha = 0.16f),
+                strokeCap = StrokeCap.Round
+            )
+        }
+
+        BodyCard(
+            modifier = Modifier.weight(1f),
+            onClick = onOpenBody,
+            contentPadding = PaddingValues(13.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                CalorieRingProgress(
-                    consumed = totals.calories,
-                    target = uiState.effectiveCalories,
-                    modifier = Modifier.size(144.dp)
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    MacroProgressBar(
-                        label = "Protein",
-                        current = totals.proteinG,
-                        target = uiState.effectiveProteinG,
-                        color = FitnessColors.ProteinColor
+                    Icon(
+                        imageVector = Icons.Rounded.MonitorWeight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
                     )
-                    MacroProgressBar(
-                        label = "Carbs",
-                        current = totals.carbsG,
-                        target = uiState.effectiveCarbsG,
-                        color = FitnessColors.CarbsColor
+                    Text(
+                        text = "Weight",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
                     )
-                    MacroProgressBar(
-                        label = "Fat",
-                        current = totals.fatG,
-                        target = uiState.effectiveFatG,
-                        color = FitnessColors.FatColor
+                }
+                if (weights.size >= 2) {
+                    val deltaVal = if (uiState.unitSystem == UnitSystem.METRIC) deltaKg else deltaKg * 2.20462
+                    val sign = if (deltaVal > 0.05) "+" else ""
+                    Text(
+                        text = "$sign${String.format(Locale.US, "%.1f", deltaVal)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (deltaKg <= 0) fitness.hitGreen else fitness.partialAmber
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            val bannerColor = when (status.state) {
-                DailyHitState.GOAL_HIT -> FitnessColors.HitGreen.copy(alpha = 0.14f)
-                DailyHitState.OVER_TARGET -> FitnessColors.OverRed.copy(alpha = 0.12f)
-                else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-            }
-            val bannerTextColor = when (status.state) {
-                DailyHitState.GOAL_HIT -> FitnessColors.HitGreen
-                DailyHitState.OVER_TARGET -> FitnessColors.OverRed
-                else -> MaterialTheme.colorScheme.onSurface
-            }
+            Text(
+                text = UnitConverter.formatWeight(latestKg, uiState.unitSystem),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = "Goal: ${UnitConverter.formatWeight(uiState.profile.goalWeightKg, uiState.unitSystem)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = bannerColor
-            ) {
-                Text(
-                    text = goalMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = bannerTextColor,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                )
-            }
+            Spacer(modifier = Modifier.height(8.dp))
+
+            WeightMiniSparkline(
+                values = weights.map { it.weightKg },
+                lineColor = fitness.hitGreen,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+            )
         }
+    }
+}
+
+@Composable
+private fun WeightMiniSparkline(
+    values: List<Double>,
+    lineColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        if (values.size < 2) {
+            drawLine(
+                color = lineColor.copy(alpha = 0.45f),
+                start = Offset(0f, size.height * 0.5f),
+                end = Offset(size.width, size.height * 0.5f),
+                strokeWidth = 4f,
+                cap = StrokeCap.Round
+            )
+            return@Canvas
+        }
+        val minV = values.minOrNull() ?: 0.0
+        val maxV = values.maxOrNull() ?: 1.0
+        val span = (maxV - minV).coerceAtLeast(0.4)
+        val path = Path()
+        values.forEachIndexed { idx, v ->
+            val x = (idx.toFloat() / (values.size - 1).toFloat()) * size.width
+            val norm = ((v - minV) / span).toFloat()
+            val y = size.height - (norm * size.height * 0.8f + size.height * 0.1f)
+            if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(
+            path = path,
+            color = lineColor,
+            style = Stroke(width = 5f, cap = StrokeCap.Round)
+        )
     }
 }
 
@@ -359,373 +1237,102 @@ private fun SevenDayHitStripCard(
     currentStreak: Int,
     bestStreak: Int
 ) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+    val fitness = MaterialTheme.fitnessColors
+
+    BodyCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
                 Text(
-                    text = "7-Day Target Strip",
-                    style = MaterialTheme.typography.titleSmall,
+                    text = "7-Day Target Consistency",
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StreakPill(
-                        icon = Icons.Rounded.LocalFireDepartment,
-                        label = "$currentStreak day${if (currentStreak == 1) "" else "s"}",
-                        tint = FitnessColors.PartialAmber
-                    )
-                    StreakPill(
-                        icon = Icons.Rounded.EmojiEvents,
-                        label = "Best $bestStreak",
-                        tint = FitnessColors.PrGold
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                statuses.forEach { dayStatus ->
-                    val date = LocalDate.ofEpochDay(dayStatus.dateEpochDay)
-                    val dayShort = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                    val isToday = dayStatus.dateEpochDay == todayEpochDay
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = dayShort,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isToday) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                        DayHitPill(
-                            state = dayStatus.state,
-                            dayOfMonth = date.dayOfMonth,
-                            isToday = isToday
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DayHitPill(
-    state: DailyHitState,
-    dayOfMonth: Int,
-    isToday: Boolean
-) {
-    val bgColor = when (state) {
-        DailyHitState.GOAL_HIT -> FitnessColors.HitGreen.copy(alpha = 0.18f)
-        DailyHitState.IN_PROGRESS, DailyHitState.OVER_TARGET -> FitnessColors.PartialAmber.copy(alpha = 0.18f)
-        DailyHitState.NO_DATA -> MaterialTheme.colorScheme.surfaceContainerHighest
-    }
-    val borderModifier = if (isToday) {
-        Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
-    } else {
-        Modifier
-    }
-
-    Box(
-        modifier = Modifier
-            .size(width = 40.dp, height = 50.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(bgColor)
-            .then(borderModifier),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = dayOfMonth.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            when (state) {
-                DailyHitState.GOAL_HIT -> {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Goal hit",
-                        tint = FitnessColors.HitGreen,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-                DailyHitState.IN_PROGRESS, DailyHitState.OVER_TARGET -> {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(FitnessColors.PartialAmber)
-                    )
-                }
-                DailyHitState.NO_DATA -> {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StreakPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    tint: androidx.compose.ui.graphics.Color
-) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = tint.copy(alpha = 0.14f)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickFoodActionsRow(
-    onSnapFood: () -> Unit,
-    onManualMeal: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Button(
-            onClick = onSnapFood,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 12.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.CameraAlt,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Snap Food Photo", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-
-        FilledTonalButton(
-            onClick = onManualMeal,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 12.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.EditNote,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Manual Meal", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun TodaysWorkoutCard(
-    uiState: BodyAppUiState,
-    onStartWorkout: (WorkoutDayWithExercises) -> Unit,
-    onQuickWorkout: () -> Unit
-) {
-    val scheduled = uiState.todaysScheduledDay
-    val completedToday = uiState.todayWorkouts
-    val activePlanName = uiState.activePlan?.plan?.name ?: "Workout Plan"
-
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FitnessCenter,
-                        contentDescription = null,
-                        tint = FitnessColors.WorkoutBlue,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column {
-                        Text(
-                            text = "Today's Workout",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = activePlanName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                if (completedToday.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = FitnessColors.HitGreen.copy(alpha = 0.16f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "Completed",
-                                tint = FitnessColors.HitGreen,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "${completedToday.size} Done",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = FitnessColors.HitGreen
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (completedToday.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                completedToday.forEach { logged ->
-                    val vol = UnitConverter.formatWeight(logged.session.totalVolumeKg, uiState.unitSystem)
-                    Row(
-                        modifier = Modifier.padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = FitnessColors.HitGreen,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "${logged.session.title} • ${logged.sets.size} sets • $vol vol",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-
-            if (scheduled != null) {
                 Text(
-                    text = scheduled.day.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                val preview = scheduled.exercises.take(4)
-                preview.forEach { ex ->
-                    Text(
-                        text = "• ${ex.name} (${ex.targetSets} × ${ex.targetReps})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (scheduled.exercises.size > 4) {
-                    Text(
-                        text = "+${scheduled.exercises.size - 4} more exercises",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            } else {
-                Text(
-                    text = "No scheduled day in your active plan yet. Start a quick workout anytime.",
+                    text = "Calories & protein hit together",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Text(
+                text = "Best ${bestStreak}d",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (scheduled != null) {
-                    Button(
-                        onClick = { onStartWorkout(scheduled) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = FitnessColors.WorkoutBlue)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (completedToday.isEmpty()) "Start Workout" else "Start Again")
-                    }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            statuses.forEach { dayStatus ->
+                val date = LocalDate.ofEpochDay(dayStatus.totals.dateEpochDay)
+                val dayShort = date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault())
+                val isToday = dayStatus.totals.dateEpochDay == todayEpochDay
+
+                val circleColor = when (dayStatus.state) {
+                    DailyHitState.GOAL_HIT -> fitness.hitGreen
+                    DailyHitState.IN_PROGRESS -> fitness.partialAmber
+                    DailyHitState.OVER_TARGET -> fitness.overRed
+                    DailyHitState.NO_DATA -> MaterialTheme.colorScheme.surfaceContainerHighest
                 }
-                OutlinedButton(
-                    onClick = onQuickWorkout,
-                    modifier = if (scheduled != null) Modifier else Modifier.fillMaxWidth()
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Bolt,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(circleColor)
+                            .then(
+                                if (isToday) {
+                                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when (dayStatus.state) {
+                            DailyHitState.GOAL_HIT -> Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Target hit",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            DailyHitState.IN_PROGRESS -> Text(
+                                text = "~",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            DailyHitState.OVER_TARGET -> Text(
+                                text = "!",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            DailyHitState.NO_DATA -> Text(
+                                text = date.dayOfMonth.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Text(
+                        text = dayShort,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Quick Workout")
                 }
             }
         }
@@ -733,116 +1340,48 @@ private fun TodaysWorkoutCard(
 }
 
 @Composable
-private fun HydrationCard(
-    currentMl: Int,
-    targetMl: Int,
-    unitSystem: UnitSystem,
-    onAddWater: (Int) -> Unit
+private fun EditStepsDialog(
+    currentSteps: Int,
+    onDismiss: () -> Unit,
+    onSave: (Int) -> Unit
 ) {
-    val safeTarget = targetMl.coerceAtLeast(1)
-    val progress = (currentMl.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
-    val smallStepMl = if (unitSystem == UnitSystem.METRIC) 250 else UnitConverter.ozToMl(8.0)
-    val largeStepMl = if (unitSystem == UnitSystem.METRIC) 500 else UnitConverter.ozToMl(16.0)
-    val smallLabel = if (unitSystem == UnitSystem.METRIC) "250 ml" else "8 oz"
-    val largeLabel = if (unitSystem == UnitSystem.METRIC) "500 ml" else "16 oz"
-
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WaterDrop,
-                        contentDescription = null,
-                        tint = FitnessColors.WaterCyan,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "Daily Water",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+    var input by remember { mutableStateOf(currentSteps.toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update Today's Steps") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "${UnitConverter.formatWater(currentMl, unitSystem)} / ${UnitConverter.formatWater(targetMl, unitSystem)}",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = FitnessColors.WaterCyan
+                    text = "Walking calorie burn adjusts automatically from your weight, height, and steps.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Steps") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(999.dp)),
-                color = FitnessColors.WaterCyan,
-                trackColor = FitnessColors.WaterCyan.copy(alpha = 0.18f),
-                strokeCap = StrokeCap.Round
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val parsed = input.toIntOrNull()?.coerceIn(0, 200_000) ?: 0
+                    onSave(parsed)
+                }
             ) {
-                OutlinedButton(
-                    onClick = { onAddWater(-smallStepMl) },
-                    enabled = currentMl > 0,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Remove,
-                        contentDescription = "Subtract water",
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text(smallLabel)
-                }
-                FilledTonalButton(
-                    onClick = { onAddWater(smallStepMl) },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text("+$smallLabel")
-                }
-                FilledTonalButton(
-                    onClick = { onAddWater(largeStepMl) },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text("+$largeLabel")
-                }
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
             }
         }
-    }
+    )
 }
 
 @Composable
@@ -850,23 +1389,19 @@ private fun TodayMealPreviewRow(
     meal: MealLogEntity,
     onClick: () -> Unit
 ) {
+    val fitness = MaterialTheme.fitnessColors
     val mealTypeLabel = runCatching { MealType.valueOf(meal.mealType).label }.getOrDefault(meal.mealType)
     val timeLabel = Instant.ofEpochMilli(meal.timestampMillis)
         .atZone(ZoneId.systemDefault())
         .toLocalTime()
         .format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
 
-    ElevatedCard(
+    BodyCard(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        contentPadding = PaddingValues(12.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -899,7 +1434,7 @@ private fun TodayMealPreviewRow(
                 Text(
                     text = "${meal.proteinG.roundToInt()}g P",
                     style = MaterialTheme.typography.labelSmall,
-                    color = FitnessColors.ProteinColor,
+                    color = fitness.proteinColor,
                     fontWeight = FontWeight.SemiBold
                 )
             }

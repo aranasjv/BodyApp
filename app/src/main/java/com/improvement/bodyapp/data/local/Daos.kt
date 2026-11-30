@@ -54,6 +54,9 @@ interface WorkoutPlanDao {
     @Query("SELECT COUNT(*) FROM workout_plans")
     suspend fun countPlans(): Int
 
+    @Query("SELECT COUNT(*) FROM workout_plans WHERE name = :name")
+    suspend fun countPlansByName(name: String): Int
+
     @Insert
     suspend fun insertPlan(plan: WorkoutPlanEntity): Long
 

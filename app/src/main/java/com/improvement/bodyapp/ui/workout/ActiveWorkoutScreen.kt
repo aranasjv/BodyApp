@@ -19,11 +19,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,10 +67,14 @@ import androidx.compose.ui.unit.dp
 import com.improvement.bodyapp.domain.ActiveExerciseUi
 import com.improvement.bodyapp.domain.ActiveSetUi
 import com.improvement.bodyapp.domain.ActiveWorkoutState
+import com.improvement.bodyapp.domain.ThemeMode
 import com.improvement.bodyapp.domain.UnitConverter
 import com.improvement.bodyapp.domain.UnitSystem
+import com.improvement.bodyapp.domain.WorkoutCoachInsight
+import com.improvement.bodyapp.domain.WorkoutSuggestionItem
 import com.improvement.bodyapp.ui.BodyAppViewModel
 import com.improvement.bodyapp.ui.theme.FitnessColors
+import com.improvement.bodyapp.ui.theme.fitnessColors
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.abs
@@ -78,13 +85,18 @@ fun ActiveWorkoutScreen(
     unitSystem: UnitSystem,
     viewModel: BodyAppViewModel,
     onMinimize: () -> Unit,
+    coachInsight: WorkoutCoachInsight? = null,
+    themeMode: ThemeMode = ThemeMode.LIGHT,
+    preferFemalePhotos: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val fitness = MaterialTheme.fitnessColors
     var elapsedSeconds by remember(activeWorkout.startedAtMillis) {
         mutableLongStateOf(((System.currentTimeMillis() - activeWorkout.startedAtMillis) / 1000L).coerceAtLeast(0L))
     }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showAddExerciseDialog by remember { mutableStateOf(false) }
+    var guideExercise by remember { mutableStateOf<ActiveExerciseUi?>(null) }
 
     LaunchedEffect(activeWorkout.startedAtMillis) {
         while (true) {
@@ -94,6 +106,17 @@ fun ActiveWorkoutScreen(
     }
 
     val unitLabel = if (unitSystem == UnitSystem.METRIC) "kg" else "lbs"
+    val completedVolumeKg = remember(activeWorkout.exercises) {
+        activeWorkout.exercises.sumOf { ex ->
+            ex.sets.filter { it.isCompleted }.sumOf { it.weightKg * it.reps }
+        }
+    }
+    val volumeLabel = UnitConverter.formatWeight(completedVolumeKg, unitSystem)
+    val suggestionsByExercise = remember(coachInsight) {
+        coachInsight?.suggestions
+            ?.associateBy { it.exerciseName.trim().lowercase() }
+            .orEmpty()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -124,7 +147,7 @@ fun ActiveWorkoutScreen(
                                 Text(
                                     text = activeWorkout.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -136,13 +159,13 @@ fun ActiveWorkoutScreen(
                                         imageVector = Icons.Rounded.Timer,
                                         contentDescription = null,
                                         modifier = Modifier.size(13.dp),
-                                        tint = FitnessColors.WorkoutBlue
+                                        tint = fitness.workoutBlue
                                     )
                                     Text(
-                                        text = formatElapsedDuration(elapsedSeconds),
+                                        text = "${formatElapsedDuration(elapsedSeconds)} • $volumeLabel vol",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = FitnessColors.WorkoutBlue
+                                        color = fitness.workoutBlue
                                     )
                                 }
                             }
@@ -162,9 +185,10 @@ fun ActiveWorkoutScreen(
                             }
                             Button(
                                 onClick = { viewModel.finishActiveWorkout() },
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                shape = RoundedCornerShape(999.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                             ) {
-                                Text("Finish", fontWeight = FontWeight.Bold)
+                                Text("Finish", fontWeight = FontWeight.ExtraBold)
                             }
                         }
                     }
@@ -211,7 +235,7 @@ fun ActiveWorkoutScreen(
                             Icon(
                                 imageVector = Icons.Rounded.FitnessCenter,
                                 contentDescription = null,
-                                tint = FitnessColors.WorkoutBlue,
+                                tint = fitness.workoutBlue,
                                 modifier = Modifier.size(34.dp)
                             )
                             Text(
@@ -238,13 +262,16 @@ fun ActiveWorkoutScreen(
                         exerciseIndex = exerciseIndex,
                         unitSystem = unitSystem,
                         unitLabel = unitLabel,
+                        themeMode = themeMode,
+                        aiSuggestion = suggestionsByExercise[exercise.exerciseName.trim().lowercase()],
                         onUpdateSet = { setIndex, weightKg, reps ->
                             viewModel.updateActiveSet(exerciseIndex, setIndex, weightKg, reps)
                         },
                         onToggleSetCompleted = { setIndex ->
                             viewModel.toggleActiveSetCompleted(exerciseIndex, setIndex)
                         },
-                        onAddSet = { viewModel.addSetToActiveExercise(exerciseIndex) }
+                        onAddSet = { viewModel.addSetToActiveExercise(exerciseIndex) },
+                        onOpenGuide = { guideExercise = exercise }
                     )
                 }
             }
@@ -316,6 +343,16 @@ fun ActiveWorkoutScreen(
                 viewModel.addExerciseToActiveWorkout(name, muscleGroup)
                 showAddExerciseDialog = false
             }
+        )
+    }
+
+    guideExercise?.let { exercise ->
+        ExerciseGuideSheet(
+            exerciseName = exercise.exerciseName,
+            targetSummary = "${exercise.sets.size} × ${exercise.targetReps}",
+            restSeconds = exercise.restSeconds,
+            preferFemalePhotos = preferFemalePhotos,
+            onDismiss = { guideExercise = null }
         )
     }
 }
@@ -421,13 +458,17 @@ private fun ActiveExerciseCard(
     exerciseIndex: Int,
     unitSystem: UnitSystem,
     unitLabel: String,
+    themeMode: ThemeMode,
+    aiSuggestion: WorkoutSuggestionItem?,
     onUpdateSet: (setIndex: Int, weightKg: Double, reps: Int) -> Unit,
     onToggleSetCompleted: (setIndex: Int) -> Unit,
-    onAddSet: () -> Unit
+    onAddSet: () -> Unit,
+    onOpenGuide: () -> Unit
 ) {
+    val fitness = MaterialTheme.fitnessColors
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
         ),
@@ -446,7 +487,8 @@ private fun ActiveExerciseCard(
                     Text(
                         text = exercise.exerciseName,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
@@ -479,6 +521,20 @@ private fun ActiveExerciseCard(
                         }
                     }
                 }
+                FilledTonalButton(
+                    onClick = onOpenGuide,
+                    shape = RoundedCornerShape(999.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayCircleOutline,
+                        contentDescription = "Form video guide",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Guide", style = MaterialTheme.typography.labelMedium)
+                }
             }
 
             exercise.historyHint?.let { hint ->
@@ -495,6 +551,35 @@ private fun ActiveExerciseCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
+                }
+            }
+
+            aiSuggestion?.let { tip ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = fitness.hitGreen.copy(alpha = 0.12f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = fitness.hitGreen,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${tip.actionBadge}: ${tip.detail}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (themeMode == ThemeMode.PINK) Color(0xFF9D174D) else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 

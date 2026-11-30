@@ -95,6 +95,25 @@ object FoodAnalysisParser {
         return null
     }
 
+    fun extractOpenAiChoiceContent(responseBody: String): String? {
+        val root = runCatching { MiniJsonParser(responseBody).parseValue() as? Map<*, *> }.getOrNull()
+            ?: return null
+        val choices = root["choices"] as? List<*> ?: return null
+        val first = choices.firstOrNull() as? Map<*, *> ?: return null
+        val message = first["message"] as? Map<*, *> ?: return null
+        return when (val content = message["content"]) {
+            is String -> content.takeIf { it.isNotBlank() }
+            is List<*> -> {
+                val joined = content.mapNotNull { part ->
+                    val map = part as? Map<*, *> ?: return@mapNotNull null
+                    (map["text"] as? String)?.takeIf { it.isNotBlank() }
+                }.joinToString("\n")
+                joined.takeIf { it.isNotBlank() }
+            }
+            else -> null
+        }
+    }
+
     private fun parseItems(rawItems: Any?): List<FoodItemEstimate> {
         val list = rawItems as? List<*> ?: return emptyList()
         return list.mapNotNull { entry ->
@@ -193,7 +212,7 @@ object FoodAnalysisParser {
     }
 }
 
-private class MiniJsonParser(private val input: String) {
+internal class MiniJsonParser(private val input: String) {
     private var pos = 0
 
     fun parseValue(): Any? {

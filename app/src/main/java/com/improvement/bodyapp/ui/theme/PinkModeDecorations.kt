@@ -1,0 +1,269 @@
+package com.improvement.bodyapp.ui.theme
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.sin
+
+fun pinkHeroGradientBrush(): Brush = Brush.linearGradient(
+    colors = listOf(
+        Color(0xFFBE185D),
+        Color(0xFFEC4899),
+        Color(0xFFF472B6)
+    )
+)
+
+fun darkHeroGradientBrush(): Brush = Brush.linearGradient(
+    colors = listOf(
+        Color(0xFF102A21),
+        Color(0xFF141D28),
+        Color(0xFF112131)
+    )
+)
+
+fun lightHeroGradientBrush(): Brush = Brush.linearGradient(
+    colors = listOf(
+        Color(0xFF0F172A),
+        Color(0xFF1E293B)
+    )
+)
+
+/**
+ * Softly floating pastel sparkles & tiny hearts rendered inside Pink Mode hero cards.
+ */
+@Composable
+fun PinkFloatingSparklesOverlay(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "pinkSparkles")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sparklePhase"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 1.15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sparklePulse"
+    )
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val particles = listOf(
+            Triple(0.14f, 0.22f, 0.0f),
+            Triple(0.32f, 0.72f, 0.22f),
+            Triple(0.55f, 0.18f, 0.45f),
+            Triple(0.76f, 0.66f, 0.65f),
+            Triple(0.88f, 0.28f, 0.12f),
+            Triple(0.92f, 0.80f, 0.80f),
+            Triple(0.22f, 0.48f, 0.52f)
+        )
+        particles.forEachIndexed { idx, (fx, baseY, offset) ->
+            val p = (phase + offset) % 1f
+            val y = ((baseY - p * 0.35f + 1f) % 1f) * size.height
+            val x = fx * size.width + sin((p * 2f * PI).toFloat()) * 10f
+            val alpha = (0.28f + 0.35f * sin((p * PI).toFloat())).coerceIn(0.1f, 0.65f)
+            val r = (if (idx % 2 == 0) 6.5f else 4.8f) * pulse
+
+            if (idx % 3 == 0) {
+                drawTinyHeart(
+                    center = Offset(x, y),
+                    radius = r * 1.15f,
+                    color = Color.White.copy(alpha = alpha)
+                )
+            } else {
+                drawFourPointSparkle(
+                    center = Offset(x, y),
+                    radius = r,
+                    color = Color(0xFFFFE4F1).copy(alpha = alpha)
+                )
+            }
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFourPointSparkle(
+    center: Offset,
+    radius: Float,
+    color: Color
+) {
+    val inner = radius * 0.28f
+    val path = Path().apply {
+        moveTo(center.x, center.y - radius)
+        lineTo(center.x + inner, center.y - inner)
+        lineTo(center.x + radius, center.y)
+        lineTo(center.x + inner, center.y + inner)
+        lineTo(center.x, center.y + radius)
+        lineTo(center.x - inner, center.y + inner)
+        lineTo(center.x - radius, center.y)
+        lineTo(center.x - inner, center.y - inner)
+        close()
+    }
+    drawPath(path = path, color = color)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTinyHeart(
+    center: Offset,
+    radius: Float,
+    color: Color
+) {
+    val x = center.x
+    val y = center.y
+    val path = Path().apply {
+        moveTo(x, y + radius * 0.7f)
+        cubicTo(x - radius * 1.3f, y - radius * 0.2f, x - radius * 0.65f, y - radius * 1.05f, x, y - radius * 0.35f)
+        cubicTo(x + radius * 0.65f, y - radius * 1.05f, x + radius * 1.3f, y - radius * 0.2f, x, y + radius * 0.7f)
+        close()
+    }
+    drawPath(path = path, color = color)
+}
+
+/**
+ * Cute pulsing heart + sparkle badge for Pink Mode headers.
+ */
+@Composable
+fun PinkCuteMascotBadge(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "cuteMascot")
+    val heartScale by transition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "heartBeat"
+    )
+    val sparkleRotation by transition.animateFloat(
+        initialValue = -10f,
+        targetValue = 10f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sparkleWiggle"
+    )
+
+    Box(
+        modifier = modifier
+            .size(34.dp)
+            .background(Color(0xFFFFD8EA), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Favorite,
+            contentDescription = null,
+            tint = Color(0xFFDB2777),
+            modifier = Modifier
+                .size(18.dp)
+                .scale(heartScale)
+        )
+        Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = Color(0xFFF59E0B),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(2.dp)
+                .size(10.dp)
+                .graphicsLayer { rotationZ = sparkleRotation }
+        )
+    }
+}
+
+/**
+ * Sweet animated encouragement banner shown exclusively in Cute Pink Mode.
+ */
+@Composable
+fun PinkEncouragementBanner(
+    steps: Int,
+    workoutsToday: Int,
+    isNutritionHit: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "pinkBanner")
+    val bobY by transition.animateFloat(
+        initialValue = -2f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "cuteBob"
+    )
+
+    val message = when {
+        workoutsToday > 0 && isNutritionHit -> "Workout + goals crushed today! So proud of you!"
+        workoutsToday > 0 -> "Workout queen! Glowing after today's session!"
+        steps >= 6000 -> "Look at those steps! Keep shining today!"
+        isNutritionHit -> "Nutrition targets hit — taking great care of yourself!"
+        else -> "You've got this today — one cute step at a time!"
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFFFFE4F0)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PinkCuteMascotBadge(
+                modifier = Modifier.graphicsLayer { translationY = bobY }
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF831843),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}

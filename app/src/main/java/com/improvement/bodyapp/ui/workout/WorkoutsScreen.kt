@@ -1,6 +1,13 @@
 package com.improvement.bodyapp.ui.workout
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,27 +15,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -43,21 +53,40 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.improvement.bodyapp.data.guides.ExerciseGuideCatalog
 import com.improvement.bodyapp.data.local.ExerciseTemplateEntity
 import com.improvement.bodyapp.data.local.WorkoutDayEntity
 import com.improvement.bodyapp.data.local.WorkoutPlanEntity
+import com.improvement.bodyapp.domain.CalendarUtils
+import com.improvement.bodyapp.domain.Sex
 import com.improvement.bodyapp.domain.SplitType
+import com.improvement.bodyapp.domain.ThemeMode
 import com.improvement.bodyapp.domain.WorkoutDayWithExercises
+import com.improvement.bodyapp.domain.WorkoutSuggestionItem
 import com.improvement.bodyapp.ui.BodyAppUiState
 import com.improvement.bodyapp.ui.BodyAppViewModel
-import com.improvement.bodyapp.ui.theme.FitnessColors
+import com.improvement.bodyapp.ui.components.BodyCard
+import com.improvement.bodyapp.ui.theme.PinkFloatingSparklesOverlay
+import com.improvement.bodyapp.ui.theme.darkHeroGradientBrush
+import com.improvement.bodyapp.ui.theme.fitnessColors
+import com.improvement.bodyapp.ui.theme.lightHeroGradientBrush
+import com.improvement.bodyapp.ui.theme.pinkHeroGradientBrush
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @Composable
 fun WorkoutsScreen(
@@ -65,13 +94,16 @@ fun WorkoutsScreen(
     viewModel: BodyAppViewModel,
     modifier: Modifier = Modifier
 ) {
+    val fitness = MaterialTheme.fitnessColors
     var selectedPlanId by remember { mutableStateOf<Long?>(null) }
+    var selectedDayId by remember { mutableStateOf<Long?>(null) }
     var showCreatePlanDialog by remember { mutableStateOf(false) }
     var planToDelete by remember { mutableStateOf<WorkoutPlanEntity?>(null) }
     var dayToDelete by remember { mutableStateOf<WorkoutDayEntity?>(null) }
     var showAddDayForPlanId by remember { mutableStateOf<Long?>(null) }
     var addExerciseForDayId by remember { mutableStateOf<Long?>(null) }
     var editingExercise by remember { mutableStateOf<ExerciseTemplateEntity?>(null) }
+    var guideExercise by remember { mutableStateOf<ExerciseTemplateEntity?>(null) }
 
     LaunchedEffect(uiState.plans, uiState.activePlan?.plan?.id) {
         val activeId = uiState.activePlan?.plan?.id
@@ -86,10 +118,32 @@ fun WorkoutsScreen(
         ?: uiState.activePlan
         ?: uiState.plans.firstOrNull()
 
+    val todayDow = remember(uiState.todayEpochDay) { CalendarUtils.dayOfWeekNumber(uiState.todayEpochDay) }
+
+    LaunchedEffect(displayedPlan?.plan?.id, displayedPlan?.days?.size) {
+        val days = displayedPlan?.days.orEmpty()
+        if (days.none { it.day.id == selectedDayId }) {
+            selectedDayId = days.firstOrNull { it.day.dayOfWeek == todayDow }?.day?.id
+                ?: days.firstOrNull()?.day?.id
+        }
+    }
+
+    val selectedDay = displayedPlan?.days?.firstOrNull { it.day.id == selectedDayId }
+        ?: displayedPlan?.days?.firstOrNull()
+
+    val preferFemalePhotos = uiState.profile.sex == Sex.FEMALE.name ||
+        (displayedPlan?.plan?.name?.contains("Women", ignoreCase = true) == true)
+
+    val suggestionsByExerciseName = remember(uiState.coachInsight) {
+        uiState.coachInsight?.suggestions
+            ?.associateBy { it.exerciseName.trim().lowercase() }
+            .orEmpty()
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Row(
@@ -99,36 +153,35 @@ fun WorkoutsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Workouts & Splits",
+                        text = "Workouts",
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = "Choose a training split or customize your own",
+                        text = "Pick a split, preview form videos & start training",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 FilledTonalButton(
-                    onClick = { showCreatePlanDialog = true }
+                    onClick = { showCreatePlanDialog = true },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("New Plan")
+                    Text("New Plan", fontWeight = FontWeight.Bold)
                 }
             }
         }
 
         if (uiState.plans.isNotEmpty()) {
             item {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(uiState.plans, key = { it.plan.id }) { planWithDays ->
                         val isSelected = planWithDays.plan.id == displayedPlan?.plan?.id
                         FilterChip(
@@ -145,7 +198,7 @@ fun WorkoutsScreen(
                                         imageVector = Icons.Rounded.CheckCircle,
                                         contentDescription = "Active Split",
                                         modifier = Modifier.size(16.dp),
-                                        tint = FitnessColors.HitGreen
+                                        tint = fitness.hitGreen
                                     )
                                 }
                             } else {
@@ -170,144 +223,80 @@ fun WorkoutsScreen(
                 val splitLabel = runCatching { SplitType.valueOf(plan.splitType).label }
                     .getOrDefault(plan.splitType)
 
-                Card(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    Text(
+                        text = "$splitLabel • ${displayedPlan.days.size} day${if (displayedPlan.days.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (!plan.isPreset) {
+                        TextButton(
+                            onClick = { planToDelete = plan },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                if (plan.isActive) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = FitnessColors.HitGreen.copy(alpha = 0.16f)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(
-                                                horizontal = 10.dp,
-                                                vertical = 4.dp
-                                            ),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.CheckCircle,
-                                                contentDescription = null,
-                                                tint = FitnessColors.HitGreen,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Active Split",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = FitnessColors.HitGreen
-                                            )
-                                        }
-                                    }
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer
-                                ) {
-                                    Text(
-                                        text = splitLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-
-                            if (!plan.isPreset) {
-                                IconButton(
-                                    onClick = { planToDelete = plan }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Delete custom plan",
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            } else {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHighest
-                                ) {
-                                    Text(
-                                        text = "Preset",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Text(
-                            text = plan.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (plan.description.isNotBlank()) {
-                            Text(
-                                text = plan.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(16.dp)
                             )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { viewModel.startQuickEmptyWorkout() },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = FitnessColors.WorkoutBlue,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
-                                )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Bolt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Start Quick Empty Workout")
-                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Delete Split", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
             }
 
-            if (displayedPlan.days.isEmpty()) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            item {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(displayedPlan.days, key = { it.day.id }) { dayWithExercises ->
+                        val isDaySelected = dayWithExercises.day.id == selectedDay?.day?.id
+                        val isTodayDay = dayWithExercises.day.dayOfWeek == todayDow
+                        FilterChip(
+                            selected = isDaySelected,
+                            onClick = { selectedDayId = dayWithExercises.day.id },
+                            label = {
+                                Text(
+                                    text = if (isTodayDay) {
+                                        "${dayOfWeekShortLabel(dayWithExercises.day.dayOfWeek)} • Today"
+                                    } else {
+                                        dayOfWeekShortLabel(dayWithExercises.day.dayOfWeek)
+                                    },
+                                    fontWeight = if (isDaySelected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
                         )
-                    ) {
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = { showAddDayForPlanId = displayedPlan.plan.id },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("Day", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+
+            if (selectedDay == null) {
+                item {
+                    BodyCard {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(24.dp),
+                                .padding(12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -318,46 +307,101 @@ fun WorkoutsScreen(
                                 modifier = Modifier.size(32.dp)
                             )
                             Text(
-                                text = "No workout days yet",
+                                text = "No workout days in this split yet",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            Text(
-                                text = "Add your first workout day to start building this split.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Button(onClick = { showAddDayForPlanId = displayedPlan.plan.id }) {
+                                Icon(Icons.Rounded.Add, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Add First Workout Day")
+                            }
                         }
                     }
                 }
             } else {
-                items(displayedPlan.days, key = { it.day.id }) { dayWithExercises ->
-                    WorkoutDayCard(
-                        dayWithExercises = dayWithExercises,
-                        onStartWorkout = { viewModel.startWorkoutFromDay(dayWithExercises) },
-                        onDeleteDay = { dayToDelete = dayWithExercises.day },
-                        onAddExercise = { addExerciseForDayId = dayWithExercises.day.id },
-                        onEditExercise = { editingExercise = it },
-                        onDeleteExercise = { viewModel.deleteExercise(it.id) }
+                item {
+                    SelectedDayHeroBanner(
+                        dayWithExercises = selectedDay,
+                        themeMode = uiState.themeMode,
+                        onStartWorkout = { viewModel.startWorkoutFromDay(selectedDay) },
+                        onQuickWorkout = { viewModel.startQuickEmptyWorkout() },
+                        onDeleteDay = { dayToDelete = selectedDay.day }
                     )
                 }
-            }
 
-            item {
-                OutlinedButton(
-                    onClick = { showAddDayForPlanId = displayedPlan.plan.id },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Workout Day")
+                uiState.coachInsight?.let { insight ->
+                    if (insight.suggestions.isNotEmpty()) {
+                        item {
+                            WorkoutProgressionCoachBanner(
+                                headline = insight.headline,
+                                summary = insight.summary,
+                                isLoading = uiState.isLoadingCoach,
+                                onRefresh = { viewModel.refreshWorkoutCoach(forceRemote = true) }
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "EXERCISES (${selectedDay.exercises.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = { addExerciseForDayId = selectedDay.day.id },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Exercise", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+
+                if (selectedDay.exercises.isEmpty()) {
+                    item {
+                        BodyCard {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "No exercises added to ${selectedDay.day.title}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FilledTonalButton(onClick = { addExerciseForDayId = selectedDay.day.id }) {
+                                    Text("Add Exercise")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(selectedDay.exercises, key = { it.id }) { exercise ->
+                        val aiTip = suggestionsByExerciseName[exercise.name.trim().lowercase()]
+                        ModernExerciseCard(
+                            exercise = exercise,
+                            preferFemalePhotos = preferFemalePhotos,
+                            aiSuggestion = aiTip,
+                            onOpenGuide = { guideExercise = exercise },
+                            onEdit = { editingExercise = exercise },
+                            onDelete = { viewModel.deleteExercise(exercise.id) }
+                        )
+                    }
                 }
             }
         }
+
+        item { Spacer(modifier = Modifier.height(12.dp)) }
     }
 
     if (showCreatePlanDialog) {
@@ -449,126 +493,125 @@ fun WorkoutsScreen(
             }
         )
     }
+
+    guideExercise?.let { exercise ->
+        ExerciseGuideSheet(
+            exerciseName = exercise.name,
+            targetSummary = "${exercise.targetSets} × ${exercise.targetReps}",
+            restSeconds = exercise.restSeconds,
+            preferFemalePhotos = preferFemalePhotos,
+            onDismiss = { guideExercise = null }
+        )
+    }
 }
 
 @Composable
-private fun WorkoutDayCard(
+private fun SelectedDayHeroBanner(
     dayWithExercises: WorkoutDayWithExercises,
+    themeMode: ThemeMode,
     onStartWorkout: () -> Unit,
-    onDeleteDay: () -> Unit,
-    onAddExercise: () -> Unit,
-    onEditExercise: (ExerciseTemplateEntity) -> Unit,
-    onDeleteExercise: (ExerciseTemplateEntity) -> Unit
+    onQuickWorkout: () -> Unit,
+    onDeleteDay: () -> Unit
 ) {
+    val isPink = themeMode == ThemeMode.PINK
+    val brush = when (themeMode) {
+        ThemeMode.PINK -> pinkHeroGradientBrush()
+        ThemeMode.DARK -> darkHeroGradientBrush()
+        ThemeMode.LIGHT -> lightHeroGradientBrush()
+    }
+    val ctaContainer = if (isPink) Color.White else Color(0xFF22C55E)
+    val ctaText = if (isPink) Color(0xFFBE185D) else Color(0xFF052E16)
     val day = dayWithExercises.day
-    val exercises = dayWithExercises.exercises
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(
+            1.dp,
+            if (isPink) Color(0xFFF472B6).copy(alpha = 0.6f) else Color(0xFF22C55E).copy(alpha = 0.35f)
+        )
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(brush)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            if (isPink) {
+                PinkFloatingSparklesOverlay(modifier = Modifier.matchParentSize())
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Text(
+                        text = dayOfWeekFullLabel(day.dayOfWeek).uppercase(Locale.getDefault()),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.78f)
+                    )
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = FitnessColors.WorkoutBlue.copy(alpha = 0.14f)
+                        onClick = onDeleteDay,
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.14f),
+                        modifier = Modifier.size(30.dp)
                     ) {
-                        Text(
-                            text = dayOfWeekShortLabel(day.dayOfWeek),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = FitnessColors.WorkoutBlue,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = day.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${exercises.size} exercise${if (exercises.size == 1) "" else "s"} • ${dayOfWeekFullLabel(day.dayOfWeek)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Delete day",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
-                IconButton(onClick = onDeleteDay) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Delete day",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
 
-            if (exercises.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    exercises.forEach { exercise ->
-                        ExerciseTemplateRow(
-                            exercise = exercise,
-                            onEdit = { onEditExercise(exercise) },
-                            onDelete = { onDeleteExercise(exercise) }
-                        )
-                    }
-                }
-            } else {
                 Text(
-                    text = "No exercises added yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = day.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White
                 )
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = onAddExercise,
-                    modifier = Modifier.weight(1f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Exercise")
-                }
-
-                Button(
-                    onClick = onStartWorkout,
-                    modifier = Modifier.weight(1.4f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Start Workout")
+                    Button(
+                        onClick = onStartWorkout,
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .heightIn(min = 46.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ctaContainer,
+                            contentColor = ctaText
+                        )
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Start Routine", fontWeight = FontWeight.ExtraBold)
+                    }
+                    OutlinedButton(
+                        onClick = onQuickWorkout,
+                        modifier = Modifier
+                            .weight(0.75f)
+                            .heightIn(min = 46.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                    ) {
+                        Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Quick", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -576,90 +619,282 @@ private fun WorkoutDayCard(
 }
 
 @Composable
-private fun ExerciseTemplateRow(
+private fun WorkoutProgressionCoachBanner(
+    headline: String,
+    summary: String,
+    isLoading: Boolean,
+    onRefresh: () -> Unit
+) {
+    BodyCard(contentPadding = PaddingValues(13.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            TextButton(
+                onClick = onRefresh,
+                enabled = !isLoading,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("AI Tips", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ModernExerciseCard(
     exercise: ExerciseTemplateEntity,
+    preferFemalePhotos: Boolean,
+    aiSuggestion: WorkoutSuggestionItem?,
+    onOpenGuide: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+    val fitness = MaterialTheme.fitnessColors
+
+    BodyCard(
+        onClick = onOpenGuide,
+        contentPadding = PaddingValues(12.dp)
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = exercise.name,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ExerciseAssetThumbnail(
+                    exerciseName = exercise.name,
+                    preferFemalePhotos = preferFemalePhotos
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = exercise.muscleGroup,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        text = exercise.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        ) {
+                            Text(
+                                text = "${exercise.targetSets} × ${exercise.targetReps}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${exercise.restSeconds}s",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "• ${exercise.muscleGroup}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                Text(
-                    text = "${exercise.targetSets} × ${exercise.targetReps}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "${exercise.restSeconds}s",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit exercise",
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete exercise",
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        onClick = onOpenGuide,
+                        shape = CircleShape,
+                        color = fitness.hitGreen.copy(alpha = 0.16f),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = "Watch form video",
+                                tint = fitness.hitGreen,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (aiSuggestion != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = aiSuggestion.detail,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = fitness.hitGreen.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = aiSuggestion.actionBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = fitness.hitGreen,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }
+    }
+}
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = onEdit,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = "Edit exercise",
-                    modifier = Modifier.size(17.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+@Composable
+private fun ExerciseAssetThumbnail(
+    exerciseName: String,
+    preferFemalePhotos: Boolean
+) {
+    val context = LocalContext.current
+    val guide = remember(exerciseName) { ExerciseGuideCatalog.findGuide(exerciseName) }
+    val useFemale = remember(exerciseName, preferFemalePhotos) {
+        ExerciseGuideCatalog.shouldUseFemalePhoto(exerciseName, preferFemalePhotos)
+    }
+    val assetPath = remember(guide.id, useFemale) {
+        if (useFemale) {
+            guide.femaleAssetPath
+        } else {
+            guide.assetFolder?.let { "exercises/$it/0.jpg" }
+        }
+    }
+
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = assetPath) {
+        value = if (assetPath == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    context.assets.open(assetPath).use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
             }
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Delete exercise",
-                    modifier = Modifier.size(17.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (bitmap != null) Color.White else MaterialTheme.colorScheme.surfaceContainerHigh
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = exerciseName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.FitnessCenter,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }

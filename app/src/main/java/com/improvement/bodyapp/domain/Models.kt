@@ -21,9 +21,16 @@ enum class MealType(val label: String) {
 }
 
 enum class AnalysisSource {
+    DEEPSEEK,
     GEMINI,
     DEMO,
     MANUAL
+}
+
+enum class ThemeMode(val label: String) {
+    LIGHT("Light"),
+    DARK("Dark"),
+    PINK("Pink")
 }
 
 enum class Sex(val label: String) {
