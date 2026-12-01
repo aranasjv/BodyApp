@@ -179,15 +179,7 @@ class AppSettingsDataStore @Inject constructor(
             legacy.getString("active_profile_slot_id", DEFAULT_PROFILE_ID).orEmpty()
         )
         val legacyModelRaw = legacy.getString("deepseek_model", DEFAULT_DEEPSEEK_MODEL).orEmpty()
-        val cleanDeepseekModel = if (
-            legacyModelRaw.isBlank() ||
-            legacyModelRaw.equals("deepseek-flash", ignoreCase = true) ||
-            legacyModelRaw.contains("vision-exp", ignoreCase = true)
-        ) {
-            DEFAULT_DEEPSEEK_MODEL
-        } else {
-            legacyModelRaw
-        }
+        val cleanDeepseekModel = legacyModelRaw.trim().ifBlank { DEFAULT_DEEPSEEK_MODEL }
 
         val nudgeObj = legacy.getString("nudge_settings_json", null)
             ?.let { runCatching { JSONObject(it) }.getOrNull() }

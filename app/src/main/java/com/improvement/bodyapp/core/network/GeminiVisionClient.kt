@@ -2,6 +2,7 @@ package com.improvement.bodyapp.core.network
 
 import android.util.Base64
 import com.improvement.bodyapp.core.datastore.AppSettingsDataStore
+import com.improvement.bodyapp.core.model.AiProvider
 import com.improvement.bodyapp.data.ai.FoodAnalysisParser
 import com.improvement.bodyapp.data.media.MealPhotoStorage
 import com.improvement.bodyapp.domain.AnalysisSource
@@ -52,6 +53,37 @@ private data class GeminiGenerateRequest(
     @SerialName("generation_config") val generationConfig: GeminiGenerationConfig
 )
 
+@Serializable
+private data class DeepSeekVisionImageUrl(
+    val url: String
+)
+
+@Serializable
+private data class DeepSeekVisionPart(
+    val type: String,
+    val text: String? = null,
+    @SerialName("image_url") val imageUrl: DeepSeekVisionImageUrl? = null
+)
+
+@Serializable
+private data class DeepSeekVisionMessage(
+    val role: String,
+    val content: List<DeepSeekVisionPart>
+)
+
+@Serializable
+private data class DeepSeekVisionResponseFormat(
+    val type: String = "json_object"
+)
+
+@Serializable
+private data class DeepSeekVisionRequest(
+    val model: String,
+    val messages: List<DeepSeekVisionMessage>,
+    @SerialName("response_format") val responseFormat: DeepSeekVisionResponseFormat = DeepSeekVisionResponseFormat(),
+    val temperature: Double = 0.2
+)
+
 @Singleton
 class GeminiVisionClient @Inject constructor(
     private val httpClient: OkHttpClient,
@@ -64,13 +96,68 @@ class GeminiVisionClient @Inject constructor(
         overrideApiKey: String? = null,
         overrideModel: String? = null
     ): FoodAnalysisResult = withContext(Dispatchers.IO) {
-        val apiKey = (overrideApiKey ?: settingsDataStore.getGeminiApiKey()).trim()
-        if (apiKey.isEmpty()) {
-            return@withContext demoAnalysisResult()
+        if (overrideApiKey != null) {
+            val key = overrideApiKey.trim()
+            if (key.isEmpty()) return@withContext demoAnalysisResult()
+            return@withContext analyzeWithGeminiVision(
+                apiKey = key,
+                photoPath = photoPath,
+                overrideModel = overrideModel
+            )
         }
 
+        val settings = settingsDataStore.getSnapshotOnce()
+        val geminiKey = settingsDataStore.getGeminiApiKey().trim()
+        val deepseekKey = settingsDataStore.getDeepseekApiKey().trim()
+
+        when (settings.aiProvider) {
+            AiProvider.DEEPSEEK -> {
+                if (deepseekKey.isNotEmpty()) {
+                    analyzeWithDeepSeekVision(
+                        apiKey = deepseekKey,
+                        photoPath = photoPath,
+                        preferredModel = overrideModel ?: settings.deepseekModel
+                    )
+                } else {
+                    demoAnalysisResult()
+                }
+            }
+            AiProvider.GEMINI -> {
+                if (geminiKey.isNotEmpty()) {
+                    analyzeWithGeminiVision(
+                        apiKey = geminiKey,
+                        photoPath = photoPath,
+                        overrideModel = overrideModel ?: settings.geminiModel
+                    )
+                } else {
+                    demoAnalysisResult()
+                }
+            }
+            AiProvider.HYBRID -> {
+                when {
+                    geminiKey.isNotEmpty() -> analyzeWithGeminiVision(
+                        apiKey = geminiKey,
+                        photoPath = photoPath,
+                        overrideModel = overrideModel ?: settings.geminiModel
+                    )
+                    deepseekKey.isNotEmpty() -> analyzeWithDeepSeekVision(
+                        apiKey = deepseekKey,
+                        photoPath = photoPath,
+                        preferredModel = overrideModel ?: settings.deepseekModel
+                    )
+                    else -> demoAnalysisResult()
+                }
+            }
+        }
+    }
+
+    private suspend fun analyzeWithGeminiVision(
+        apiKey: String,
+        photoPath: String,
+        overrideModel: String?
+    ): FoodAnalysisResult {
         val jpegBytes = photoStorage.readAsJpegBytes(photoPath)
-            ?: return@withContext manualFallbackResult(
+            ?: return manualFallbackResult(
                 "Could not read photo from storage. Please enter nutrition manually."
             )
 
@@ -105,26 +192,26 @@ class GeminiVisionClient @Inject constructor(
         for (model in modelsToTry) {
             val response = executeGenerateContent(apiKey, model, payloadJson)
             when {
-                response.isNetworkError -> return@withContext manualFallbackResult(
+                response.isNetworkError -> return manualFallbackResult(
                     "No internet connection or request timed out. You can still enter macros manually."
                 )
                 response.code in 200..299 -> {
                     val candidateText = FoodAnalysisParser.extractFirstCandidateText(response.body)
                     if (candidateText.isNullOrBlank()) {
-                        return@withContext manualFallbackResult(
+                        return manualFallbackResult(
                             "Gemini returned an empty response. Please enter nutrition values manually."
                         )
                     }
-                    return@withContext FoodAnalysisParser.parse(candidateText, AnalysisSource.GEMINI)
+                    return FoodAnalysisParser.parse(candidateText, AnalysisSource.GEMINI)
                 }
                 response.code == 404 -> {
                     lastHttpCode = 404
                     continue
                 }
-                response.code == 401 || response.code == 403 -> return@withContext manualFallbackResult(
+                response.code == 401 || response.code == 403 -> return manualFallbackResult(
                     "Gemini API key was rejected (HTTP ${response.code}). Check Settings or enter macros manually."
                 )
-                response.code == 429 -> return@withContext manualFallbackResult(
+                response.code == 429 -> return manualFallbackResult(
                     "Gemini rate limit reached (HTTP 429). Wait a moment or enter macros manually."
                 )
                 else -> {
@@ -135,9 +222,111 @@ class GeminiVisionClient @Inject constructor(
         }
 
         val detail = if (lastHttpCode != 0) "HTTP $lastHttpCode" else "unknown error"
-        manualFallbackResult(
+        return manualFallbackResult(
             "Gemini photo analysis unavailable ($detail). You can edit and save macros manually."
         )
+    }
+
+    private suspend fun analyzeWithDeepSeekVision(
+        apiKey: String,
+        photoPath: String,
+        preferredModel: String
+    ): FoodAnalysisResult {
+        val jpegBytes = photoStorage.readAsJpegBytes(photoPath)
+            ?: return manualFallbackResult(
+                "Could not read photo from storage. Please enter nutrition manually."
+            )
+
+        val base64Image = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+        val trimmed = preferredModel.trim()
+        val firstVisionModel = if (trimmed.contains("flash", ignoreCase = true) || trimmed.contains("vision", ignoreCase = true)) {
+            trimmed
+        } else {
+            DEEPSEEK_VISION_DEFAULT_MODEL
+        }
+        val modelsToTry = (listOf(firstVisionModel) + DEEPSEEK_VISION_FALLBACK_MODELS).distinct()
+
+        var lastHttpCode = 0
+        for (model in modelsToTry) {
+            val payloadJson = json.encodeToString(
+                DeepSeekVisionRequest(
+                    model = model,
+                    messages = listOf(
+                        DeepSeekVisionMessage(
+                            role = "user",
+                            content = listOf(
+                                DeepSeekVisionPart(type = "text", text = FOOD_VISION_PROMPT),
+                                DeepSeekVisionPart(
+                                    type = "image_url",
+                                    imageUrl = DeepSeekVisionImageUrl(
+                                        url = "data:image/jpeg;base64,$base64Image"
+                                    )
+                                )
+                            )
+                        )
+                    ),
+                    temperature = 0.2
+                )
+            )
+            val response = executeDeepSeekVisionPost(apiKey, payloadJson)
+            when {
+                response.isNetworkError -> return manualFallbackResult(
+                    "No internet connection or request timed out. You can still enter macros manually."
+                )
+                response.code in 200..299 -> {
+                    val content = FoodAnalysisParser.extractOpenAiChoiceContent(response.body)
+                    if (content.isNullOrBlank()) {
+                        return manualFallbackResult(
+                            "DeepSeek returned an empty response. Please enter nutrition values manually."
+                        )
+                    }
+                    return FoodAnalysisParser.parse(content, AnalysisSource.DEEPSEEK)
+                }
+                response.code == 404 -> {
+                    lastHttpCode = 404
+                    continue
+                }
+                response.code == 401 || response.code == 403 -> return manualFallbackResult(
+                    "DeepSeek API key was rejected (HTTP ${response.code}). Check Settings or enter macros manually."
+                )
+                response.code == 402 -> return manualFallbackResult(
+                    "DeepSeek account has insufficient balance (HTTP 402). Check your account or enter macros manually."
+                )
+                response.code == 429 -> return manualFallbackResult(
+                    "DeepSeek rate limit reached (HTTP 429). Wait a moment or enter macros manually."
+                )
+                else -> {
+                    lastHttpCode = response.code
+                    break
+                }
+            }
+        }
+
+        val detail = if (lastHttpCode != 0) "HTTP $lastHttpCode" else "unknown error"
+        return manualFallbackResult(
+            "DeepSeek photo analysis unavailable ($detail). You can edit and save macros manually."
+        )
+    }
+
+    private fun executeDeepSeekVisionPost(
+        apiKey: String,
+        payloadJson: String
+    ): HttpResponseResult {
+        val request = Request.Builder()
+            .url(DEEPSEEK_ENDPOINT)
+            .addHeader("Authorization", "Bearer $apiKey")
+            .post(payloadJson.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return try {
+            httpClient.newCall(request).execute().use { res ->
+                HttpResponseResult(
+                    code = res.code,
+                    body = res.body?.string().orEmpty()
+                )
+            }
+        } catch (e: IOException) {
+            HttpResponseResult(code = 0, body = "", isNetworkError = true, networkMessage = e.message)
+        }
     }
 
     suspend fun generateTextJson(
@@ -261,7 +450,7 @@ class GeminiVisionClient @Inject constructor(
             FoodItemEstimate("Steamed Jasmine Rice", "1 cup", 205, 4.2, 44.5, 0.4),
             FoodItemEstimate("Avocado & Greens", "1/2 cup", 87, 1.8, 7.5, 10.2)
         ),
-        confidenceNote = "Demo estimate — add your Gemini API key in Settings for real AI photo analysis.",
+        confidenceNote = "Demo estimate — add a DeepSeek (deepseek-flash) or Gemini API key in Settings for real AI photo analysis.",
         source = AnalysisSource.DEMO,
         errorMessage = null
     )
@@ -286,6 +475,9 @@ class GeminiVisionClient @Inject constructor(
     )
 
     companion object {
+        private const val DEEPSEEK_ENDPOINT = "https://api.deepseek.com/chat/completions"
+        private const val DEEPSEEK_VISION_DEFAULT_MODEL = "deepseek-flash"
+        private val DEEPSEEK_VISION_FALLBACK_MODELS = listOf("deepseek-flash", "deepseek-v4-flash-vision-exp")
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val SUPPORTED_MODELS = listOf("gemini-2.5-flash", "gemini-2.0-flash")
         private val FALLBACK_MODELS = listOf("gemini-2.5-flash", "gemini-2.0-flash")

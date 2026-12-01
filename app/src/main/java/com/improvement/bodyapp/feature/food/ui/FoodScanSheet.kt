@@ -518,7 +518,7 @@ private fun ScanAnalysisStatusBanner(
                     )
                     Text(
                         text = analysis.confidenceNote.ifBlank {
-                            "Demo estimate — add your Gemini API key in Settings for real photo scans."
+                            "Demo estimate — add a DeepSeek (deepseek-flash) or Gemini API key in Settings for real photo scans."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,

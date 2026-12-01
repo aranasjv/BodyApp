@@ -669,7 +669,7 @@ private fun CompactDemoAiStrip(onSetup: () -> Unit) {
                 modifier = Modifier.size(18.dp)
             )
             Text(
-                text = "AI Food Scan is in Demo Mode. Add a Gemini key for real scans.",
+                text = "AI Food Scan is in Demo Mode. Add a DeepSeek (deepseek-flash) or Gemini key for real scans.",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                 modifier = Modifier.weight(1f)

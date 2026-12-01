@@ -307,7 +307,7 @@ fun SettingsSheetContent(
                         if (data.aiProvider == AiProvider.DEEPSEEK || data.aiProvider == AiProvider.HYBRID) {
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "DeepSeek Coach Key (Workout Progression)",
+                                text = "DeepSeek API Key (deepseek-flash Vision & Workout Coach)",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface

@@ -3,6 +3,7 @@ package com.improvement.bodyapp.feature.food.ui
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.improvement.bodyapp.core.model.AiProvider
 import com.improvement.bodyapp.core.model.AppSettingsSnapshot
 import com.improvement.bodyapp.core.model.MealLogModel
 import com.improvement.bodyapp.core.model.UserProfileModel
@@ -79,7 +80,14 @@ class FoodViewModel @Inject constructor(
     fun refreshApiKeyStatus() {
         viewModelScope.launch {
             hasAiKey.value = runCatching {
-                settingsRepository.getGeminiApiKey().isNotBlank()
+                val settings = settingsRepository.settingsFlow.first()
+                val hasGemini = settingsRepository.getGeminiApiKey().isNotBlank()
+                val hasDeepseek = settingsRepository.getDeepseekApiKey().isNotBlank()
+                when (settings.aiProvider) {
+                    AiProvider.GEMINI -> hasGemini
+                    AiProvider.DEEPSEEK -> hasDeepseek
+                    AiProvider.HYBRID -> hasGemini || hasDeepseek
+                }
             }.getOrDefault(false)
         }
     }

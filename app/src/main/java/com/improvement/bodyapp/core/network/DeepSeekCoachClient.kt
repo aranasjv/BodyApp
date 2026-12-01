@@ -210,15 +210,7 @@ class DeepSeekCoachClient @Inject constructor(
 
     private fun sanitizeModel(raw: String): String {
         val trimmed = raw.trim()
-        return if (
-            trimmed.isEmpty() ||
-            trimmed.equals("deepseek-flash", ignoreCase = true) ||
-            trimmed.contains("vision-exp", ignoreCase = true)
-        ) {
-            DEFAULT_MODEL
-        } else {
-            trimmed
-        }
+        return if (trimmed.isEmpty()) DEFAULT_MODEL else trimmed
     }
 
     private fun localFallback(
@@ -305,6 +297,6 @@ class DeepSeekCoachClient @Inject constructor(
         private const val DEEPSEEK_ENDPOINT = "https://api.deepseek.com/chat/completions"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         const val DEFAULT_MODEL = "deepseek-chat"
-        val SUPPORTED_MODELS = listOf("deepseek-chat", "deepseek-reasoner")
+        val SUPPORTED_MODELS = listOf("deepseek-flash", "deepseek-chat", "deepseek-reasoner")
     }
 }
