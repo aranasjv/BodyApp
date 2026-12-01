@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -746,11 +745,14 @@ private fun TodayTrackersRow(
 ) {
     val fitness = MaterialTheme.fitnessColors
 
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        item(key = "tracker_steps") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             TrackerTile(
                 icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
                 tint = fitness.workoutBlue,
@@ -760,11 +762,10 @@ private fun TodayTrackersRow(
                     String.format(Locale.US, "%.1f", data.todayStepDistanceKm)
                 } km",
                 actionLabel = "+500 Steps",
-                onAction = { onEvent(DashboardUiEvent.AddSteps(500)) }
+                onAction = { onEvent(DashboardUiEvent.AddSteps(500)) },
+                modifier = Modifier.weight(1f)
             )
-        }
 
-        item(key = "tracker_water") {
             TrackerTile(
                 icon = Icons.Rounded.WaterDrop,
                 tint = fitness.waterCyan,
@@ -772,20 +773,68 @@ private fun TodayTrackersRow(
                 valueText = UnitConverter.formatWater(data.todayHydrationMl, data.unitSystem),
                 subtitleText = "Goal ${UnitConverter.formatWater(data.effectiveWaterMl, data.unitSystem)}",
                 actionLabel = "+250 ml",
-                onAction = { onEvent(DashboardUiEvent.AddWater(250)) }
+                onAction = { onEvent(DashboardUiEvent.AddWater(250)) },
+                modifier = Modifier.weight(1f)
             )
         }
 
-        item(key = "tracker_burn") {
-            TrackerTile(
-                icon = Icons.Rounded.LocalFireDepartment,
-                tint = fitness.partialAmber,
-                title = "Active Burn",
-                valueText = "${data.todayTotalActiveBurn} kcal",
-                subtitleText = "Walk ${data.todayStepCalories} • Lift ${data.todayWorkoutCalories}",
-                actionLabel = "View History",
-                onAction = { onEvent(DashboardUiEvent.OpenProgressTab(initialSectionIndex = 1)) }
-            )
+        Surface(
+            onClick = { onEvent(DashboardUiEvent.OpenProgressTab(initialSectionIndex = 1)) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize(),
+            shape = RoundedCornerShape(BodyTokens.CardCornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(BodyTokens.SecondaryButtonCornerRadius))
+                        .background(fitness.partialAmber.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.LocalFireDepartment,
+                        contentDescription = "Active Burn",
+                        tint = fitness.partialAmber,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Active Burn",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Walk ${data.todayStepCalories} kcal • Lift ${data.todayWorkoutCalories} kcal",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "${data.todayTotalActiveBurn} kcal",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = fitness.partialAmber
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "View Activity History",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -798,10 +847,11 @@ private fun TrackerTile(
     valueText: String,
     subtitleText: String,
     actionLabel: String,
-    onAction: () -> Unit
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier.width(196.dp),
+        modifier = modifier,
         shape = RoundedCornerShape(BodyTokens.CardCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
