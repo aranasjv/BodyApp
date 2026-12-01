@@ -267,7 +267,7 @@ fun BodyAppShell(
     val showMinimizedBanner = activeWorkout != null && activeWorkout.isMinimized
 
     fun navigateToTab(destination: AppDestination) {
-        if (currentDestination == destination) return
+        if (navController.currentDestination?.route == destination.route) return
         navController.navigate(destination.route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -319,7 +319,7 @@ fun BodyAppShell(
                     ModernBottomNavBar(
                         currentDestination = currentDestination,
                         themeMode = themeMode,
-                        onSelectDestination = ::navigateToTab
+                        onSelectDestination = { navigateToTab(it) }
                     )
                 }
             }
