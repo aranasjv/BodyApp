@@ -20,13 +20,19 @@ class MealPhotoStorage(private val context: Context) {
     private val appContext = context.applicationContext
 
     private fun mealPhotosDir(): File {
-        return File(appContext.filesDir, "meal_photos").apply {
+        return File(appContext.filesDir, MEAL_PHOTOS_DIR).apply {
+            if (!exists()) mkdirs()
+        }
+    }
+
+    private fun progressPhotosDir(): File {
+        return File(appContext.filesDir, PROGRESS_PHOTOS_DIR).apply {
             if (!exists()) mkdirs()
         }
     }
 
     fun createCameraCaptureUri(): Uri {
-        val tempFile = File(appContext.cacheDir, "capture_${System.currentTimeMillis()}_${UUID.randomUUID()}.jpg")
+        val tempFile = File(appContext.cacheDir, "${CAPTURE_PREFIX}${System.currentTimeMillis()}_${UUID.randomUUID()}.jpg")
         return FileProvider.getUriForFile(
             appContext,
             "${appContext.packageName}.fileprovider",
@@ -34,7 +40,37 @@ class MealPhotoStorage(private val context: Context) {
         )
     }
 
-    suspend fun persistCompressedPhoto(sourceUri: Uri): String? = withContext(Dispatchers.IO) {
+    suspend fun persistCompressedPhoto(sourceUri: Uri): String? =
+        persistCompressedIntoDir(sourceUri, mealPhotosDir(), "meal_")
+
+    suspend fun persistProgressPhoto(sourceUri: Uri): String? =
+        persistCompressedIntoDir(sourceUri, progressPhotosDir(), "progress_")
+
+    suspend fun cleanupStaleCameraCaptures(maxAgeMillis: Long = 60 * 60 * 1000L) = withContext(Dispatchers.IO) {
+        val cutoff = System.currentTimeMillis() - maxAgeMillis
+        appContext.cacheDir.listFiles { file ->
+            file.isFile && file.name.startsWith(CAPTURE_PREFIX) && file.lastModified() < cutoff
+        }?.forEach { file ->
+            runCatching { file.delete() }
+        }
+    }
+
+    suspend fun deleteTempCaptureUri(uriString: String?) = withContext(Dispatchers.IO) {
+        if (uriString.isNullOrBlank()) return@withContext
+        runCatching {
+            val lastSegment = Uri.parse(uriString).lastPathSegment ?: return@runCatching
+            if (lastSegment.startsWith(CAPTURE_PREFIX)) {
+                val file = File(appContext.cacheDir, lastSegment)
+                if (file.exists()) file.delete()
+            }
+        }
+    }
+
+    private suspend fun persistCompressedIntoDir(
+        sourceUri: Uri,
+        targetDir: File,
+        filePrefix: String
+    ): String? = withContext(Dispatchers.IO) {
         val tempCopy = File(appContext.cacheDir, "import_${UUID.randomUUID()}.tmp")
         try {
             appContext.contentResolver.openInputStream(sourceUri)?.use { input ->
@@ -65,13 +101,16 @@ class MealPhotoStorage(private val context: Context) {
             val rotated = applyExifRotation(decoded, tempCopy.absolutePath)
             val scaled = scaleDownIfNeeded(rotated, MAX_DIMENSION_PX)
 
-            val outputFile = File(mealPhotosDir(), "meal_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.jpg")
+            val outputFile = File(targetDir, "${filePrefix}${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.jpg")
             FileOutputStream(outputFile).use { out ->
                 scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
             }
             if (scaled !== rotated) scaled.recycle()
             if (rotated !== decoded) rotated.recycle()
             decoded.recycle()
+
+            // Remove temporary camera capture in cacheDir once persisted
+            deleteTempCaptureUri(sourceUri.toString())
 
             outputFile.absolutePath
         } catch (_: Exception) {
@@ -134,6 +173,9 @@ class MealPhotoStorage(private val context: Context) {
     }
 
     companion object {
+        private const val MEAL_PHOTOS_DIR = "meal_photos"
+        private const val PROGRESS_PHOTOS_DIR = "progress_photos"
+        private const val CAPTURE_PREFIX = "capture_"
         private const val MAX_DIMENSION_PX = 1024
         private const val JPEG_QUALITY = 80
     }

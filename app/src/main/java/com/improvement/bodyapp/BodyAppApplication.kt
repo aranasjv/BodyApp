@@ -1,40 +1,38 @@
 package com.improvement.bodyapp
 
 import android.app.Application
-import com.improvement.bodyapp.data.BodyRepository
-import com.improvement.bodyapp.data.ai.FoodPhotoAnalyzer
-import com.improvement.bodyapp.data.ai.WorkoutCoachAnalyzer
-import com.improvement.bodyapp.data.local.BodyDatabase
-import com.improvement.bodyapp.data.media.MealPhotoStorage
-import com.improvement.bodyapp.data.prefs.AppPreferences
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import com.improvement.bodyapp.data.local.DatabaseInitializer
+import com.improvement.bodyapp.feature.progress.data.StepSnapshotWorker
+import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
-class BodyAppApplication : Application() {
+@HiltAndroidApp
+class BodyAppApplication : Application(), Configuration.Provider {
+
+    @Inject
+    lateinit var workerFactory: HiltWorkerFactory
+
+    @Inject
+    lateinit var databaseInitializer: DatabaseInitializer
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val database: BodyDatabase by lazy { BodyDatabase.getInstance(this) }
-    val photoStorage: MealPhotoStorage by lazy { MealPhotoStorage(this) }
-    val foodAnalyzer: FoodPhotoAnalyzer by lazy { FoodPhotoAnalyzer(photoStorage) }
-    val workoutCoachAnalyzer: WorkoutCoachAnalyzer by lazy { WorkoutCoachAnalyzer() }
-    val preferences: AppPreferences by lazy { AppPreferences(this) }
-    val repository: BodyRepository by lazy {
-        BodyRepository(
-            db = database,
-            photoStorage = photoStorage,
-            foodAnalyzer = foodAnalyzer,
-            workoutCoachAnalyzer = workoutCoachAnalyzer,
-            preferences = preferences
-        )
-    }
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(workerFactory)
+            .build()
 
     override fun onCreate() {
         super.onCreate()
         applicationScope.launch {
-            repository.ensureSeeded()
+            databaseInitializer.ensureInitialized()
         }
+        StepSnapshotWorker.schedule(this)
     }
 }

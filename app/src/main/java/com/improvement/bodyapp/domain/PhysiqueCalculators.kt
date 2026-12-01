@@ -128,7 +128,10 @@ object PhysiqueCalculators {
         "Back" to 16,
         "Glutes" to 14,
         "Quads" to 12,
+        "Hamstrings" to 10,
         "Shoulders" to 12,
+        "Arms" to 12,
+        "Calves" to 10,
         "Core" to 10
     )
 
@@ -252,29 +255,41 @@ object PhysiqueCalculators {
         }
     }
 
-    private fun mapToCoreMuscleGroup(
+    fun mapToCoreMuscleGroup(
         exerciseName: String,
         templateMuscleGroup: String?
     ): String? {
         val combined = "${templateMuscleGroup.orEmpty()} $exerciseName".lowercase()
         return when {
+            // Specific / compound disambiguations first (prevent Rear Delt -> Chest, Overhead Triceps -> Shoulders, Leg Curl -> Arms)
+            combined.contains("rear delt") || combined.contains("reverse fly") ||
+                combined.contains("face pull") -> "Shoulders"
+            combined.contains("leg curl") || combined.contains("hamstring") ||
+                combined.contains("romanian") || combined.contains("rdl") -> "Hamstrings"
+            combined.contains("tricep") || combined.contains("bicep") ||
+                combined.contains("brachialis") || combined.contains("pushdown") ||
+                combined.contains("curl") -> "Arms"
+            combined.contains("calf") || combined.contains("calves") -> "Calves"
             combined.contains("glute") || combined.contains("bridge") ||
-                combined.contains("hip thrust") || combined.contains("rdl") ||
-                combined.contains("donkey") || combined.contains("swing") ||
-                combined.contains("hamstring") -> "Glutes"
+                combined.contains("hip thrust") || combined.contains("donkey") ||
+                combined.contains("hydrant") || combined.contains("swing") -> "Glutes"
             combined.contains("quad") || combined.contains("squat") ||
                 combined.contains("lunge") || combined.contains("leg press") ||
                 combined.contains("leg extension") -> "Quads"
             combined.contains("chest") || combined.contains("bench") ||
-                combined.contains("push-up") || combined.contains("floor press") ||
-                combined.contains("fly") -> "Chest"
+                combined.contains("push-up") || combined.contains("push up") ||
+                combined.contains("pushup") || combined.contains("floor press") ||
+                combined.contains("fly") || combined.contains("pec") -> "Chest"
             combined.contains("back") || combined.contains("row") ||
-                combined.contains("pull") || combined.contains("lat") -> "Back"
-            combined.contains("shoulder") || combined.contains("overhead") ||
-                combined.contains("lateral") || combined.contains("halo") -> "Shoulders"
+                combined.contains("pull") || combined.contains("lat") ||
+                combined.contains("deadlift") -> "Back"
+            combined.contains("shoulder") || combined.contains("delt") ||
+                combined.contains("overhead") || combined.contains("lateral") ||
+                combined.contains("arnold") || combined.contains("halo") -> "Shoulders"
             combined.contains("core") || combined.contains("plank") ||
                 combined.contains("bug") || combined.contains("twist") ||
-                combined.contains("crunch") || combined.contains("ab") -> "Core"
+                combined.contains("crunch") || combined.contains("ab") ||
+                combined.contains("oblique") -> "Core"
             else -> null
         }
     }

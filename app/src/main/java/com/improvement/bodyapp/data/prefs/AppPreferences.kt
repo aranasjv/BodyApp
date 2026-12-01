@@ -510,7 +510,7 @@ class AppPreferences(context: Context) {
                 weeklyWorkoutTarget = 4,
                 unitSystem = "METRIC",
                 stepGoal = 8000,
-                activePlanName = "Women's Treadmill & Kettlebell Mat"
+                activePlanName = "Women's Treadmill, Kettlebell & Mat"
             )
         )
     }
