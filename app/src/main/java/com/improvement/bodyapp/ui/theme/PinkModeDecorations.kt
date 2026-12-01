@@ -1,5 +1,6 @@
 package com.improvement.bodyapp.ui.theme
 
+import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -27,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -35,11 +37,27 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.sin
+
+@Composable
+private fun rememberAnimationsEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            val scale = Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            )
+            scale > 0f
+        }.getOrDefault(true)
+    }
+}
 
 fun pinkHeroGradientBrush(): Brush = Brush.linearGradient(
     colors = listOf(
@@ -69,25 +87,35 @@ fun lightHeroGradientBrush(): Brush = Brush.linearGradient(
  */
 @Composable
 fun PinkFloatingSparklesOverlay(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "pinkSparkles")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sparklePhase"
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.65f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "sparklePulse"
-    )
+    val animationsEnabled = rememberAnimationsEnabled()
+    val phase: Float
+    val pulse: Float
+    if (animationsEnabled) {
+        val transition = rememberInfiniteTransition(label = "pinkSparkles")
+        val animatedPhase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "sparklePhase"
+        )
+        val animatedPulse by transition.animateFloat(
+            initialValue = 0.65f,
+            targetValue = 1.15f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "sparklePulse"
+        )
+        phase = animatedPhase
+        pulse = animatedPulse
+    } else {
+        phase = 0.25f
+        pulse = 0.9f
+    }
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val particles = listOf(
@@ -164,25 +192,35 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTinyHeart(
  */
 @Composable
 fun PinkCuteMascotBadge(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "cuteMascot")
-    val heartScale by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "heartBeat"
-    )
-    val sparkleRotation by transition.animateFloat(
-        initialValue = -10f,
-        targetValue = 10f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "sparkleWiggle"
-    )
+    val animationsEnabled = rememberAnimationsEnabled()
+    val heartScale: Float
+    val sparkleRotation: Float
+    if (animationsEnabled) {
+        val transition = rememberInfiniteTransition(label = "cuteMascot")
+        val animatedScale by transition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "heartBeat"
+        )
+        val animatedRotation by transition.animateFloat(
+            initialValue = -10f,
+            targetValue = 10f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "sparkleWiggle"
+        )
+        heartScale = animatedScale
+        sparkleRotation = animatedRotation
+    } else {
+        heartScale = 1f
+        sparkleRotation = 0f
+    }
 
     Box(
         modifier = modifier
@@ -221,16 +259,22 @@ fun PinkEncouragementBanner(
     isNutritionHit: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "pinkBanner")
-    val bobY by transition.animateFloat(
-        initialValue = -2f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cuteBob"
-    )
+    val animationsEnabled = rememberAnimationsEnabled()
+    val bobY = if (animationsEnabled) {
+        val transition = rememberInfiniteTransition(label = "pinkBanner")
+        val animatedBobY by transition.animateFloat(
+            initialValue = -2f,
+            targetValue = 2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "cuteBob"
+        )
+        animatedBobY
+    } else {
+        0f
+    }
 
     val message = when {
         workoutsToday > 0 && isNutritionHit -> "Workout + goals crushed today! So proud of you!"

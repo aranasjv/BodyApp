@@ -60,7 +60,7 @@ val SurfaceContainerLight = Color(0xFFEBEFF0)
 val SurfaceContainerHighLight = Color(0xFFE2E8E5)
 val SurfaceContainerHighestLight = Color(0xFFD9E0DC)
 val OutlineLight = Color(0xFF6A7570)
-val OutlineVariantLight = Color(0xFFC8D2CD)
+val OutlineVariantLight = Color(0xFFDDE5E1)
 
 // Glacier Sky & Deep Navy Neutrals (Dark) — WCAG AA+ surface separation & borders
 val BackgroundDark = Color(0xFF070B12)
@@ -75,7 +75,7 @@ val SurfaceContainerDark = Color(0xFF141D2E)
 val SurfaceContainerHighDark = Color(0xFF1A2538)
 val SurfaceContainerHighestDark = Color(0xFF223047)
 val OutlineDark = Color(0xFF475569)
-val OutlineVariantDark = Color(0xFF1B263B)
+val OutlineVariantDark = Color(0xFF182234)
 
 // Rose / Pink Mode Palette
 val RosePinkPrimary = Color(0xFFC2185B)
@@ -105,7 +105,7 @@ val SurfaceContainerPink = Color(0xFFFDE6EF)
 val SurfaceContainerHighPink = Color(0xFFF9D8E5)
 val SurfaceContainerHighestPink = Color(0xFFF3CCDC)
 val OutlinePink = Color(0xFF8A6875)
-val OutlineVariantPink = Color(0xFFE8C8D5)
+val OutlineVariantPink = Color(0xFFEFE0E7)
 
 // Semantic Fitness & Nutrition Colors (exported both top-level and via FitnessColors)
 val HitGreen = Color(0xFF15803D)
@@ -144,14 +144,14 @@ val LightFitnessPalette = FitnessColorPalette(
 )
 
 val DarkFitnessPalette = FitnessColorPalette(
-    hitGreen = Color(0xFF38BDF8),
-    partialAmber = Color(0xFFFB7185),
+    hitGreen = Color(0xFF34D399),
+    partialAmber = Color(0xFFFBBF24),
     overRed = Color(0xFFF43F5E),
     workoutBlue = Color(0xFF38BDF8),
-    proteinColor = Color(0xFF38BDF8),
-    carbsColor = Color(0xFF818CF8),
-    fatColor = Color(0xFFFB7185),
-    waterCyan = Color(0xFF818CF8),
+    proteinColor = Color(0xFFFB7185),
+    carbsColor = Color(0xFFF59E0B),
+    fatColor = Color(0xFFA78BFA),
+    waterCyan = Color(0xFF22D3EE),
     prGold = Color(0xFFFBBF24)
 )
 
@@ -167,6 +167,7 @@ val PinkFitnessPalette = FitnessColorPalette(
     prGold = Color(0xFFCA8A04)
 )
 
+@Deprecated("Use MaterialTheme.fitnessColors instead")
 object FitnessColors {
     val HitGreen: Color = com.improvement.bodyapp.ui.theme.HitGreen
     val PartialAmber: Color = com.improvement.bodyapp.ui.theme.PartialAmber
