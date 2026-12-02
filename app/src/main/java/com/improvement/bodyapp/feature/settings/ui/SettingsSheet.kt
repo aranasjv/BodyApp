@@ -53,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -62,6 +63,9 @@ import com.improvement.bodyapp.core.designsystem.EmptyStatePanel
 import com.improvement.bodyapp.core.model.AiProvider
 import com.improvement.bodyapp.core.network.DeepSeekCoachClient
 import com.improvement.bodyapp.core.network.GeminiVisionClient
+import com.improvement.bodyapp.core.security.BiometricAvailability
+import com.improvement.bodyapp.core.security.BiometricLockManager
+import com.improvement.bodyapp.core.security.BiometricLockManager.findFragmentActivity
 import com.improvement.bodyapp.domain.ThemeMode
 import com.improvement.bodyapp.domain.UnitSystem
 import com.improvement.bodyapp.ui.components.BodyFilterPill
@@ -80,6 +84,7 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -113,7 +118,34 @@ fun SettingsRoute(
     ) {
         SettingsSheetContent(
             uiState = uiState,
-            onEvent = viewModel::onEvent,
+            onEvent = { event ->
+                if (event is SettingsUiEvent.ToggleAppLock && event.enabled) {
+                    val activity = context.findFragmentActivity()
+                    when {
+                        activity == null -> {
+                            onShowSnackbar("Unable to verify device credentials from this screen.")
+                        }
+                        BiometricLockManager.checkAvailability(context) != BiometricAvailability.AVAILABLE -> {
+                            onShowSnackbar("Set up a fingerprint, face unlock, or screen PIN in Android Settings first.")
+                        }
+                        else -> {
+                            BiometricLockManager.authenticate(
+                                activity = activity,
+                                title = "Enable BodyApp Lock",
+                                subtitle = "Confirm your fingerprint, face, or device PIN",
+                                onSuccess = {
+                                    viewModel.onEvent(SettingsUiEvent.ToggleAppLock(true))
+                                },
+                                onError = { message ->
+                                    onShowSnackbar(message)
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    viewModel.onEvent(event)
+                }
+            },
             onRequestExportBackup = {
                 exportLauncher.launch("bodyapp_backup.json")
             },
@@ -387,7 +419,20 @@ fun SettingsSheetContent(
                         }
                     }
 
-                    // 4. Smart Nudges
+                    // 4. Privacy & Security
+                    SettingsSectionBlock(
+                        title = "Privacy & Security",
+                        subtitle = "Protect workouts, meals, and private progress photos."
+                    ) {
+                        NudgeToggleRow(
+                            label = "Biometric / PIN Lock",
+                            subtitle = "Require fingerprint, face unlock, or device PIN to open BodyApp and hide app switcher previews",
+                            checked = data.appLockEnabled,
+                            onCheckedChange = { onEvent(SettingsUiEvent.ToggleAppLock(it)) }
+                        )
+                    }
+
+                    // 5. Smart Nudges
                     SettingsSectionBlock(title = "Daily Nudges") {
                         NudgeToggleRow(
                             label = "Dinner Protein Alert",

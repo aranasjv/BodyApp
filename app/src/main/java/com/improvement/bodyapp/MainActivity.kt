@@ -5,13 +5,14 @@ import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -74,13 +75,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.improvement.bodyapp.core.security.BiometricLockManager
 import com.improvement.bodyapp.data.sensors.StepCounterTracker
 import com.improvement.bodyapp.domain.CalendarUtils
 import com.improvement.bodyapp.domain.ThemeMode
@@ -94,6 +99,7 @@ import com.improvement.bodyapp.feature.progress.ui.ProgressRoute
 import com.improvement.bodyapp.feature.progress.ui.ProgressTab
 import com.improvement.bodyapp.feature.progress.ui.ProgressUiEvent
 import com.improvement.bodyapp.feature.progress.ui.ProgressViewModel
+import com.improvement.bodyapp.feature.security.ui.AppLockScreen
 import com.improvement.bodyapp.feature.settings.data.SettingsRepository
 import com.improvement.bodyapp.feature.settings.ui.SettingsRoute
 import com.improvement.bodyapp.feature.workouts.data.WorkoutRepository
@@ -110,8 +116,10 @@ import com.improvement.bodyapp.ui.theme.BodyTokens
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -134,6 +142,64 @@ class AppShellViewModel @Inject constructor(
             initialValue = ThemeMode.LIGHT
         )
 
+    val isAppLockEnabled: StateFlow<Boolean> = settingsRepository.settingsFlow
+        .map { it.appLockEnabled }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false
+        )
+
+    private val _isSettingsLoaded = MutableStateFlow(false)
+    val isSettingsLoaded: StateFlow<Boolean> = _isSettingsLoaded.asStateFlow()
+
+    private val _isLocked = MutableStateFlow(false)
+    val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
+
+    private val _lockErrorMessage = MutableStateFlow<String?>(null)
+    val lockErrorMessage: StateFlow<String?> = _lockErrorMessage.asStateFlow()
+
+    private var backgroundedAtMillis: Long? = null
+
+    init {
+        viewModelScope.launch {
+            val initial = settingsRepository.settingsFlow.first()
+            _isLocked.value = initial.appLockEnabled
+            _isSettingsLoaded.value = true
+        }
+    }
+
+    fun onAppBackgrounded(nowMillis: Long = System.currentTimeMillis()) {
+        if (isAppLockEnabled.value) {
+            backgroundedAtMillis = nowMillis
+        } else {
+            backgroundedAtMillis = null
+        }
+    }
+
+    fun onAppForegrounded(nowMillis: Long = System.currentTimeMillis()) {
+        val bgAt = backgroundedAtMillis
+        backgroundedAtMillis = null
+        if (!isAppLockEnabled.value) {
+            _isLocked.value = false
+            return
+        }
+        if (bgAt != null && nowMillis - bgAt >= LOCK_GRACE_PERIOD_MS) {
+            _lockErrorMessage.value = null
+            _isLocked.value = true
+        }
+    }
+
+    fun onUnlockSucceeded() {
+        backgroundedAtMillis = null
+        _lockErrorMessage.value = null
+        _isLocked.value = false
+    }
+
+    fun onUnlockError(message: String) {
+        _lockErrorMessage.value = message
+    }
+
     fun onHardwareStepsChanged(totalSinceBoot: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -154,6 +220,10 @@ class AppShellViewModel @Inject constructor(
                 .firstOrNull { it.day.id == dayId }
         }.getOrNull()
     }
+
+    companion object {
+        const val LOCK_GRACE_PERIOD_MS = 30_000L
+    }
 }
 
 enum class AppDestination(
@@ -168,13 +238,40 @@ enum class AppDestination(
 }
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             val shellViewModel: AppShellViewModel = hiltViewModel()
             val themeMode by shellViewModel.themeMode.collectAsState()
+            val isSettingsLoaded by shellViewModel.isSettingsLoaded.collectAsState()
+            val isAppLockEnabled by shellViewModel.isAppLockEnabled.collectAsState()
+            val isLocked by shellViewModel.isLocked.collectAsState()
+            val lockErrorMessage by shellViewModel.lockErrorMessage.collectAsState()
+            val lifecycleOwner = LocalLifecycleOwner.current
+
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> shellViewModel.onAppBackgrounded()
+                        Lifecycle.Event.ON_START -> shellViewModel.onAppForegrounded()
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
+            LaunchedEffect(isAppLockEnabled) {
+                if (isAppLockEnabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
 
             LaunchedEffect(themeMode) {
                 if (themeMode == ThemeMode.DARK) {
@@ -196,11 +293,55 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val triggerUnlockPrompt = remember(shellViewModel) {
+                {
+                    BiometricLockManager.authenticate(
+                        activity = this@MainActivity,
+                        title = "Unlock BodyApp",
+                        subtitle = "Verify with fingerprint, face, or device PIN",
+                        onSuccess = { shellViewModel.onUnlockSucceeded() },
+                        onError = { message -> shellViewModel.onUnlockError(message) }
+                    )
+                }
+            }
+
+            var hasUnlockedThisSession by rememberSaveable { mutableStateOf(false) }
+
+            LaunchedEffect(isSettingsLoaded, isLocked) {
+                if (isSettingsLoaded && !isLocked) {
+                    hasUnlockedThisSession = true
+                }
+                if (isSettingsLoaded && isLocked) {
+                    triggerUnlockPrompt()
+                }
+            }
+
             BodyAppTheme(themeMode = themeMode) {
-                BodyAppShell(
-                    themeMode = themeMode,
-                    shellViewModel = shellViewModel
-                )
+                if (!isSettingsLoaded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (!isLocked || hasUnlockedThisSession) {
+                            BodyAppShell(
+                                themeMode = themeMode,
+                                shellViewModel = shellViewModel
+                            )
+                        }
+                        if (isLocked) {
+                            BackHandler {
+                                moveTaskToBack(true)
+                            }
+                            AppLockScreen(
+                                errorMessage = lockErrorMessage,
+                                onUnlockClick = triggerUnlockPrompt
+                            )
+                        }
+                    }
+                }
             }
         }
     }

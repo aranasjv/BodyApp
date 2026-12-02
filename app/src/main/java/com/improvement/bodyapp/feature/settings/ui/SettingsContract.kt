@@ -25,6 +25,7 @@ data class SettingsData(
     val connectionTestSuccess: Boolean?,
     val nudgeSettings: PhysiqueNudgeSettings,
     val isBackupBusy: Boolean,
+    val appLockEnabled: Boolean = false,
     val statusMessage: String? = null
 )
 
@@ -50,6 +51,7 @@ sealed interface SettingsUiEvent {
     data class ToggleEveningStepNudge(val enabled: Boolean) : SettingsUiEvent
     data class ToggleDinnerProteinAlert(val enabled: Boolean) : SettingsUiEvent
     data class ToggleHydrationPaceCheck(val enabled: Boolean) : SettingsUiEvent
+    data class ToggleAppLock(val enabled: Boolean) : SettingsUiEvent
     data class ExportBackup(val destinationUriString: String) : SettingsUiEvent
     data class RestoreBackup(val sourceUriString: String) : SettingsUiEvent
     data object ClearMessage : SettingsUiEvent

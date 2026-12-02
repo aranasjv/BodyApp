@@ -212,4 +212,34 @@ class SettingsViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun toggleAppLock_persistsFlagAndUpdatesStatusMessage() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        advanceUntilIdle()
+        vm.uiState.test {
+            val initial = awaitSuccessMatching { !it.appLockEnabled }
+            assertEquals(false, initial.appLockEnabled)
+
+            vm.onEvent(SettingsUiEvent.ToggleAppLock(true))
+            advanceUntilIdle()
+            coVerify(exactly = 1) { settingsRepository.setAppLockEnabled(true) }
+            settingsFlow.value = settingsFlow.value.copy(appLockEnabled = true)
+
+            val enabled = awaitSuccessMatching { it.appLockEnabled }
+            assertEquals(true, enabled.appLockEnabled)
+            assertTrue(enabled.statusMessage.orEmpty().contains("enabled"))
+
+            vm.onEvent(SettingsUiEvent.ToggleAppLock(false))
+            advanceUntilIdle()
+            coVerify(exactly = 1) { settingsRepository.setAppLockEnabled(false) }
+            settingsFlow.value = settingsFlow.value.copy(appLockEnabled = false)
+
+            val disabled = awaitSuccessMatching { !it.appLockEnabled }
+            assertEquals(false, disabled.appLockEnabled)
+            assertTrue(disabled.statusMessage.orEmpty().contains("disabled"))
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

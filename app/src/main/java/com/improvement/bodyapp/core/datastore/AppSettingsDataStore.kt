@@ -88,6 +88,10 @@ class AppSettingsDataStore @Inject constructor(
         dataStore.edit { it[KEY_UNIT_SYSTEM] = unitSystem.name }
     }
 
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_APP_LOCK_ENABLED] = enabled }
+    }
+
     suspend fun setNudgeSettings(settings: PhysiqueNudgeSettings) {
         dataStore.edit {
             it[KEY_NUDGE_EVENING_STEPS] = settings.eveningStepNudge
@@ -242,7 +246,8 @@ class AppSettingsDataStore @Inject constructor(
                 hydrationPaceCheck = prefs[KEY_NUDGE_HYDRATION_PACE] ?: false
             ),
             unitSystem = unitSystem,
-            savedProfiles = decodeSavedProfiles(prefs[KEY_SAVED_PROFILES_JSON])
+            savedProfiles = decodeSavedProfiles(prefs[KEY_SAVED_PROFILES_JSON]),
+            appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false
         )
     }
 
@@ -338,6 +343,7 @@ class AppSettingsDataStore @Inject constructor(
         private val KEY_STEP_SENSOR_BASELINE = intPreferencesKey("step_sensor_baseline")
         private val KEY_MANUAL_STEP_OFFSET = intPreferencesKey("manual_step_offset")
         private val KEY_LEGACY_MIGRATED = booleanPreferencesKey("legacy_prefs_migrated_v1")
+        private val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
 
         fun normalizeProfileId(raw: String): String = when (raw.trim().lowercase()) {
             "", "primary", "you" -> DEFAULT_PROFILE_ID

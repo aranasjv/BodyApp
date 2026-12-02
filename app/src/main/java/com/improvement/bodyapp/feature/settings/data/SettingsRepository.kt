@@ -29,6 +29,7 @@ interface SettingsRepository {
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setStepGoal(goal: Int)
     suspend fun setUnitSystem(unitSystem: UnitSystem)
+    suspend fun setAppLockEnabled(enabled: Boolean)
     suspend fun setNudgeSettings(settings: PhysiqueNudgeSettings)
     suspend fun setAiProvider(provider: AiProvider)
     suspend fun setGeminiSettings(apiKey: String, model: String)
@@ -68,6 +69,8 @@ class SettingsRepositoryImpl @Inject constructor(
         val profile = userProfileDao.getProfileOnce() ?: UserProfileEntity(id = 1)
         userProfileDao.upsertProfile(profile.copy(id = 1, unitSystem = unitSystem.name))
     }
+
+    override suspend fun setAppLockEnabled(enabled: Boolean) = settingsDataStore.setAppLockEnabled(enabled)
 
     override suspend fun setNudgeSettings(settings: PhysiqueNudgeSettings) =
         settingsDataStore.setNudgeSettings(settings)

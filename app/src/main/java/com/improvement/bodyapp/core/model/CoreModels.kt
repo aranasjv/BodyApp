@@ -277,5 +277,6 @@ data class AppSettingsSnapshot(
     val deepseekModel: String = "deepseek-chat",
     val nudgeSettings: PhysiqueNudgeSettings = PhysiqueNudgeSettings(),
     val unitSystem: UnitSystem = UnitSystem.METRIC,
-    val savedProfiles: List<SavedProfileSlot> = emptyList()
+    val savedProfiles: List<SavedProfileSlot> = emptyList(),
+    val appLockEnabled: Boolean = false
 )

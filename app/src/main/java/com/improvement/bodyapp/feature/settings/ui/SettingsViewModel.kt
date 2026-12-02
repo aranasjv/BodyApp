@@ -98,6 +98,7 @@ class SettingsViewModel @Inject constructor(
                         connectionTestSuccess = draft.connectionTestSuccess,
                         nudgeSettings = settings.nudgeSettings,
                         isBackupBusy = draft.isBackupBusy,
+                        appLockEnabled = settings.appLockEnabled,
                         statusMessage = draft.statusMessage
                     )
                 ) as SettingsUiState
@@ -220,6 +221,19 @@ class SettingsViewModel @Inject constructor(
             is SettingsUiEvent.ToggleHydrationPaceCheck -> viewModelScope.launch {
                 val current = settingsRepository.settingsFlow.first().nudgeSettings
                 settingsRepository.setNudgeSettings(current.copy(hydrationPaceCheck = event.enabled))
+            }
+
+            is SettingsUiEvent.ToggleAppLock -> viewModelScope.launch {
+                settingsRepository.setAppLockEnabled(event.enabled)
+                draftFlow.update {
+                    it.copy(
+                        statusMessage = if (event.enabled) {
+                            "Biometric / PIN lock enabled"
+                        } else {
+                            "Biometric / PIN lock disabled"
+                        }
+                    )
+                }
             }
 
             is SettingsUiEvent.ExportBackup -> viewModelScope.launch {
